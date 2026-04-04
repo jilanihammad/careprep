@@ -9,6 +9,7 @@ import { buildQuestionBankRoutes } from "./question-bank.routes.js";
 import { buildAuthenticatePlugin } from "../../plugins/authenticate.js";
 import { JwtService } from "../auth/services/jwt.service.js";
 import { InMemoryTokenDenylist } from "../../plugins/token-denylist.js";
+import { globalEventBus } from "../../events/event-bus.js";
 
 export const questionBankModule: FastifyPluginAsync = async (app) => {
   // --- DI Wiring ---
@@ -21,9 +22,9 @@ export const questionBankModule: FastifyPluginAsync = async (app) => {
   const repo = new QuestionBankRepository(prisma);
 
   // Services (depend on interfaces, not implementations)
-  const questionBankService = new QuestionBankService(repo);
+  const questionBankService = new QuestionBankService(repo, globalEventBus);
   const selectionService = new QuestionSelectionService(repo);
-  const governanceService = new GovernanceService(repo);
+  const governanceService = new GovernanceService(repo, globalEventBus);
 
   // Controller
   const controller = new QuestionBankController(

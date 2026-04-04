@@ -5,7 +5,7 @@ import type { DomainEvent } from "./event-types.js";
  * Global typed event bus for cross-module domain events.
  * The auth module's event bus forwards into this global bus.
  */
-class GlobalEventBus extends EventEmitter {
+export class GlobalEventBus extends EventEmitter {
   emitDomainEvent(event: DomainEvent): void {
     super.emit("domain", event);
   }

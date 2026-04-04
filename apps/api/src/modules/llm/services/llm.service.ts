@@ -11,6 +11,8 @@ import type {
 import { DISCLAIMER } from "../types/llm.types.js";
 import type { SafetyService } from "./safety.service.js";
 import type { FallbackService } from "./fallback.service.js";
+import { LLMCacheService } from "./llm-cache.service.js";
+import { RateLimiterService } from "./rate-limiter.service.js";
 import type { LLMConfig } from "../config/llm.config.js";
 import { getFallbackChecklist } from "../fallback-checklists/index.js";
 import { createAdapter } from "../adapters/adapter.factory.js";
@@ -31,12 +33,16 @@ export class LLMService {
   private readonly safetyService: SafetyService;
   private readonly fallbackService: FallbackService;
   private readonly adapters: Map<string, ILLMAdapter>;
+  readonly cacheService: LLMCacheService;
+  readonly rateLimiter: RateLimiterService;
 
   constructor(config: LLMConfig, safetyService: SafetyService, fallbackService: FallbackService) {
     this.config = config;
     this.safetyService = safetyService;
     this.fallbackService = fallbackService;
     this.adapters = new Map();
+    this.cacheService = new LLMCacheService();
+    this.rateLimiter = new RateLimiterService();
 
     // Pre-create adapters for fallback chain
     for (const name of config.fallbackOrder) {
@@ -44,8 +50,31 @@ export class LLMService {
     }
   }
 
-  async classifyComplaint(chiefComplaint: string): Promise<LLMCallResult<ClassificationResult>> {
-    return this.executeWithFallback("classification", async (adapter, timeoutMs) => {
+  async classifyComplaint(
+    chiefComplaint: string,
+    facilityId?: string,
+  ): Promise<LLMCallResult<ClassificationResult>> {
+    const cacheKey = this.cacheService.buildKey("classification-v1", "classify", chiefComplaint);
+    const cached = this.cacheService.get<ClassificationResult>(cacheKey);
+    if (cached) {
+      return {
+        data: cached.data,
+        provider: cached.provider,
+        model: cached.model,
+        latencyMs: 0,
+        tokensUsed: cached.tokensUsed,
+        fallbackUsed: false,
+        cacheHit: true,
+        disclaimer: DISCLAIMER,
+      };
+    }
+
+    if (facilityId) {
+      const rl = this.rateLimiter.checkRateLimit(facilityId);
+      if (!rl.allowed) throw new Error(rl.reason);
+    }
+
+    const result = await this.executeWithFallback("classification", async (adapter, timeoutMs) => {
       const resp = await this.withTimeout(
         adapter.classifyComplaint(chiefComplaint, {
           maxTokens: this.config.tokenBudgets.classification,
@@ -56,13 +85,37 @@ export class LLMService {
       );
       return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
     });
+    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
+    return result;
   }
 
   async generateChecklist(
     chiefComplaint: string,
     category: ComplaintCategory,
+    facilityId?: string,
   ): Promise<LLMCallResult<ChecklistResult>> {
-    return this.executeWithFallback(
+    const cacheKey = this.cacheService.buildKey("checklist-v1", category, chiefComplaint);
+    const cached = this.cacheService.get<ChecklistResult>(cacheKey);
+    if (cached) {
+      return {
+        data: cached.data,
+        provider: cached.provider,
+        model: cached.model,
+        latencyMs: 0,
+        tokensUsed: cached.tokensUsed,
+        fallbackUsed: false,
+        cacheHit: true,
+        disclaimer: DISCLAIMER,
+      };
+    }
+
+    if (facilityId) {
+      const rl = this.rateLimiter.checkRateLimit(facilityId);
+      if (!rl.allowed) throw new Error(rl.reason);
+    }
+
+    const result = await this.executeWithFallback(
       "checklist",
       async (adapter, timeoutMs) => {
         const resp = await this.withTimeout(
@@ -77,10 +130,33 @@ export class LLMService {
       },
       category,
     );
+    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
+    return result;
   }
 
-  async generateSummary(notes: string): Promise<LLMCallResult<SummaryResult>> {
-    return this.executeWithFallback("summary", async (adapter, timeoutMs) => {
+  async generateSummary(notes: string, facilityId?: string): Promise<LLMCallResult<SummaryResult>> {
+    const cacheKey = this.cacheService.buildKey("summary-v1", "summary", notes);
+    const cached = this.cacheService.get<SummaryResult>(cacheKey);
+    if (cached) {
+      return {
+        data: cached.data,
+        provider: cached.provider,
+        model: cached.model,
+        latencyMs: 0,
+        tokensUsed: cached.tokensUsed,
+        fallbackUsed: false,
+        cacheHit: true,
+        disclaimer: DISCLAIMER,
+      };
+    }
+
+    if (facilityId) {
+      const rl = this.rateLimiter.checkRateLimit(facilityId);
+      if (!rl.allowed) throw new Error(rl.reason);
+    }
+
+    const result = await this.executeWithFallback("summary", async (adapter, timeoutMs) => {
       const resp = await this.withTimeout(
         adapter.generateSummary(notes, {
           maxTokens: this.config.tokenBudgets.summary,
@@ -91,10 +167,33 @@ export class LLMService {
       );
       return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
     });
+    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
+    return result;
   }
 
-  async generateHandoff(notes: string): Promise<LLMCallResult<HandoffResult>> {
-    return this.executeWithFallback("handoff", async (adapter, timeoutMs) => {
+  async generateHandoff(notes: string, facilityId?: string): Promise<LLMCallResult<HandoffResult>> {
+    const cacheKey = this.cacheService.buildKey("handoff-v1", "handoff", notes);
+    const cached = this.cacheService.get<HandoffResult>(cacheKey);
+    if (cached) {
+      return {
+        data: cached.data,
+        provider: cached.provider,
+        model: cached.model,
+        latencyMs: 0,
+        tokensUsed: cached.tokensUsed,
+        fallbackUsed: false,
+        cacheHit: true,
+        disclaimer: DISCLAIMER,
+      };
+    }
+
+    if (facilityId) {
+      const rl = this.rateLimiter.checkRateLimit(facilityId);
+      if (!rl.allowed) throw new Error(rl.reason);
+    }
+
+    const result = await this.executeWithFallback("handoff", async (adapter, timeoutMs) => {
       const resp = await this.withTimeout(
         adapter.generateHandoff(notes, {
           maxTokens: this.config.tokenBudgets.handoff,
@@ -105,6 +204,9 @@ export class LLMService {
       );
       return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
     });
+    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
+    return result;
   }
 
   private async executeWithFallback<T>(

@@ -5,9 +5,13 @@ import type { QuestionWithMeta, PaginatedResult } from "../types/question-bank.t
 import type { CreateQuestionDto } from "../dtos/create-question.dto.js";
 import type { UpdateQuestionDto } from "../dtos/update-question.dto.js";
 import type { QuestionFilterDto } from "../dtos/question-filter.dto.js";
+import type { GlobalEventBus } from "../../../events/event-bus.js";
 
 export class QuestionBankService implements IQuestionBankService {
-  constructor(private readonly repo: IQuestionBankRepository) {}
+  constructor(
+    private readonly repo: IQuestionBankRepository,
+    private readonly eventBus?: GlobalEventBus,
+  ) {}
 
   async getById(id: string): Promise<QuestionWithMeta> {
     const question = await this.repo.findById(id);
@@ -25,7 +29,16 @@ export class QuestionBankService implements IQuestionBankService {
   }
 
   async create(data: CreateQuestionDto, facilityId?: string | null): Promise<QuestionWithMeta> {
-    return this.repo.create({ ...data, facilityId: facilityId ?? null });
+    const question = await this.repo.create({ ...data, facilityId: facilityId ?? null });
+    this.eventBus?.emitDomainEvent({
+      type: "QUESTION_CREATE",
+      userId: question.createdBy ?? "system",
+      questionId: question.id,
+      category: question.category,
+      facilityId: question.facilityId,
+      timestamp: new Date(),
+    });
+    return question;
   }
 
   async update(id: string, data: UpdateQuestionDto): Promise<QuestionWithMeta> {
@@ -37,7 +50,7 @@ export class QuestionBankService implements IQuestionBankService {
     // Version tracking: deactivate old, create new version
     await this.repo.deactivate(id);
 
-    return this.repo.create({
+    const updated = await this.repo.create({
       questionText: data.questionText ?? existing.questionText,
       answerType: (data.answerType ?? existing.answerType) as CreateQuestionDto["answerType"],
       category: existing.category,
@@ -49,6 +62,14 @@ export class QuestionBankService implements IQuestionBankService {
       units: data.units ?? existing.units ?? undefined,
       facilityId: existing.facilityId,
     });
+    this.eventBus?.emitDomainEvent({
+      type: "QUESTION_UPDATE",
+      userId: updated.createdBy ?? "system",
+      questionId: updated.id,
+      previousId: id,
+      timestamp: new Date(),
+    });
+    return updated;
   }
 
   async forkToFacility(globalQuestionId: string, facilityId: string): Promise<QuestionWithMeta> {
@@ -57,7 +78,7 @@ export class QuestionBankService implements IQuestionBankService {
       throw new NotFoundError("QuestionBankItem", globalQuestionId);
     }
 
-    return this.repo.create({
+    const forked = await this.repo.create({
       questionText: global.questionText,
       answerType: global.answerType as CreateQuestionDto["answerType"],
       category: global.category,
@@ -68,5 +89,14 @@ export class QuestionBankService implements IQuestionBankService {
       units: global.units ?? undefined,
       facilityId,
     });
+    this.eventBus?.emitDomainEvent({
+      type: "QUESTION_FORK",
+      userId: forked.createdBy ?? "system",
+      sourceQuestionId: globalQuestionId,
+      newQuestionId: forked.id,
+      facilityId,
+      timestamp: new Date(),
+    });
+    return forked;
   }
 }

@@ -66,6 +66,35 @@ export interface EmergencyAccessEvent extends BaseEvent {
   facilityId?: string;
 }
 
+// --- Question bank events ---
+
+export interface QuestionCreateEvent extends BaseEvent {
+  type: "QUESTION_CREATE";
+  questionId: string;
+  category: string;
+  facilityId: string | null;
+}
+
+export interface QuestionUpdateEvent extends BaseEvent {
+  type: "QUESTION_UPDATE";
+  questionId: string;
+  previousId: string;
+}
+
+export interface QuestionForkEvent extends BaseEvent {
+  type: "QUESTION_FORK";
+  sourceQuestionId: string;
+  newQuestionId: string;
+  facilityId: string;
+}
+
+export interface QuestionReviewEvent extends BaseEvent {
+  type: "QUESTION_REVIEW";
+  questionId: string;
+  decision: "approve" | "reject";
+  rejectionReason?: string;
+}
+
 // --- Discriminated union ---
 
 export type DomainEvent =
@@ -77,4 +106,8 @@ export type DomainEvent =
   | AuthRevocationEvent
   | AuthRoleCheckEvent
   | PhiAccessEvent
-  | EmergencyAccessEvent;
+  | EmergencyAccessEvent
+  | QuestionCreateEvent
+  | QuestionUpdateEvent
+  | QuestionForkEvent
+  | QuestionReviewEvent;

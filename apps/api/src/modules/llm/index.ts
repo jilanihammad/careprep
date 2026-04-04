@@ -8,7 +8,6 @@ import { loadLLMConfig } from "./config/llm.config.js";
 import { SafetyService } from "./services/safety.service.js";
 import { FallbackService } from "./services/fallback.service.js";
 import { LLMService } from "./services/llm.service.js";
-
 export const llmModule: FastifyPluginAsync = async (app) => {
   const config = loadLLMConfig();
 
@@ -28,6 +27,10 @@ export const llmModule: FastifyPluginAsync = async (app) => {
     `LLM module loaded: provider=${config.activeProvider}, fallback=[${config.fallbackOrder.join(",")}]`,
   );
 };
+
+// Re-export new services for direct usage
+export { LLMCacheService } from "./services/llm-cache.service.js";
+export { RateLimiterService } from "./services/rate-limiter.service.js";
 
 // Fastify type augmentation
 declare module "fastify" {
