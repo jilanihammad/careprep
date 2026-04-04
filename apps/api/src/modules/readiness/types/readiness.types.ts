@@ -8,6 +8,8 @@ export interface MissingField {
   questionId: string;
   label: string;
   section: string;
+  /** Machine-readable code identifying why the field is missing. */
+  code: string;
 }
 
 export interface ReadinessResult {

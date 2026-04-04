@@ -15,6 +15,14 @@ export const SBAR_SECTIONS: readonly SbarSection[] = [
 
 export const SBAR_MAX_CHARS = 800;
 
+/** LLM provider metadata attached to each generated summary (AC13). */
+export interface ProviderMetadata {
+  model: string;
+  tokens: number;
+  latencyMs: number;
+  fallbackUsed: boolean;
+}
+
 export interface SummaryOutput {
   sessionId: string;
   status: SummaryStatus;
@@ -22,6 +30,7 @@ export interface SummaryOutput {
   handoffText: string | null;
   version: number;
   generatedAt: string | null;
+  providerMetadata?: ProviderMetadata;
 }
 
 export interface SbarHandoff {

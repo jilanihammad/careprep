@@ -17,6 +17,8 @@ export interface ChecklistGenerationResult {
   source: "llm" | "deterministic" | "merged";
   isEmergency: boolean;
   emergencyProtocol: string | null;
+  /** True when LLM timed out or errored and we fell back to deterministic. */
+  fallback?: boolean;
 }
 
 /** Intermediate merge input for the checklist merger. */

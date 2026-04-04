@@ -96,11 +96,15 @@ export class ChecklistEngineService implements IChecklistEngine {
     }
 
     // 4. Call LLM to suggest questions (3s timeout, fallback to deterministic)
+    let fallback = false;
     const llmQuestions = await this.fetchLLMQuestions(
       input.chiefComplaintText,
       input.complaintCategory,
       input.facilityId,
     );
+    if (this.llmProvider && llmQuestions.length === 0) {
+      fallback = true;
+    }
 
     // 5. Merge: required always included, dedup, order
     const allLlmQuestions = [...optionalBankQuestions, ...llmQuestions];
@@ -124,6 +128,7 @@ export class ChecklistEngineService implements IChecklistEngine {
       source,
       isEmergency: emergency.isEmergency,
       emergencyProtocol: emergency.protocol,
+      fallback,
     };
   }
 

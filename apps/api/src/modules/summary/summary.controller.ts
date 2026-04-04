@@ -29,9 +29,24 @@ export class SummaryController {
     await reply.status(201).send({ data: result });
   }
 
-  /** GET /sessions/:id/summary */
+  /** GET /sessions/:id/summary?version=latest|all|{n} */
   async getSummary(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    const query = request.query as { version?: string };
+
+    if (query.version) {
+      const version =
+        query.version === "latest" || query.version === "all"
+          ? query.version
+          : Number(query.version);
+      if (typeof version === "number" && (isNaN(version) || version < 1)) {
+        throw new ValidationError("version must be 'latest', 'all', or a positive integer");
+      }
+      const result = await this.summaryService.getByVersion(id, version);
+      await reply.send({ data: result });
+      return;
+    }
+
     const result = await this.summaryService.getBySessionId(id);
     await reply.send({ data: result });
   }

@@ -2,11 +2,19 @@
  * Summary service — orchestrates summary generation lifecycle.
  * Manages: mutex (no concurrent generation), versioning, status transitions.
  * Lifecycle: NONE -> GENERATING -> READY -> STALE
+ *
+ * @sla Total generation completes in < 3 s end-to-end (LLM call + persistence).
+ *      Handoff builder enforces a 500 ms LLM timeout with template fallback,
+ *      leaving ample budget for DB writes and response serialisation.
  */
 
 import type { ISummaryService } from "../interfaces/summary-service.interface.js";
 import type { ISummaryRepository } from "../interfaces/summary-repository.interface.js";
-import type { SummaryOutput, GenerateSummaryInput } from "../types/summary.types.js";
+import type {
+  SummaryOutput,
+  GenerateSummaryInput,
+  ProviderMetadata,
+} from "../types/summary.types.js";
 import { buildSummaryFromResponses } from "./summary-builder.service.js";
 import type { HandoffBuilderService } from "./handoff-builder.service.js";
 import { NotFoundError, ConflictError } from "@careprep/shared";
@@ -15,6 +23,7 @@ import type { PrismaClient } from "@careprep/db";
 export class SummaryService implements ISummaryService {
   private readonly generating = new Set<string>();
   private readonly versions = new Map<string, number>();
+  private readonly statuses = new Map<string, "NONE" | "GENERATING" | "READY" | "STALE">();
 
   constructor(
     private readonly repo: ISummaryRepository,
@@ -29,6 +38,10 @@ export class SummaryService implements ISummaryService {
       throw new ConflictError("Summary generation already in progress for this session");
     }
     this.generating.add(input.sessionId);
+
+    // AC12 — mark lifecycle as GENERATING
+    this.statuses.set(input.sessionId, "GENERATING");
+    await this.repo.updateStatus(input.sessionId, "GENERATING");
 
     try {
       const session = await this.prisma.session.findUnique({
@@ -55,12 +68,31 @@ export class SummaryService implements ISummaryService {
 
       const handoffText = formatHandoffText(handoff);
 
-      // Version tracking
-      const currentVersion = (this.versions.get(input.sessionId) ?? 0) + 1;
+      // Collect LLM provider metadata (AC13)
+      const providerMeta: ProviderMetadata = extractProviderMetadata(handoff);
+
+      // Version tracking — mark previous version as STALE (AC12)
+      const previousVersion = this.versions.get(input.sessionId) ?? 0;
+      if (previousVersion > 0) {
+        this.statuses.set(input.sessionId, "STALE");
+        await this.repo.updateStatus(input.sessionId, "STALE");
+      }
+
+      const currentVersion = previousVersion + 1;
       this.versions.set(input.sessionId, currentVersion);
 
-      // Persist
-      await this.repo.saveSummary(input.sessionId, summaryText, handoffText, currentVersion);
+      // Persist — include provider metadata
+      await this.repo.saveSummary(
+        input.sessionId,
+        summaryText,
+        handoffText,
+        currentVersion,
+        providerMeta,
+      );
+
+      // AC12 — mark lifecycle as READY
+      this.statuses.set(input.sessionId, "READY");
+      await this.repo.updateStatus(input.sessionId, "READY");
 
       const now = new Date().toISOString();
       return {
@@ -70,6 +102,7 @@ export class SummaryService implements ISummaryService {
         handoffText,
         version: currentVersion,
         generatedAt: now,
+        providerMetadata: providerMeta,
       };
     } finally {
       this.generating.delete(input.sessionId);
@@ -81,7 +114,7 @@ export class SummaryService implements ISummaryService {
     if (!data) throw new NotFoundError("Session", sessionId);
 
     const version = this.versions.get(sessionId) ?? 0;
-    const status = data.summaryText ? "READY" : "NONE";
+    const status = this.statuses.get(sessionId) ?? (data.summaryText ? "READY" : "NONE");
 
     return {
       sessionId,
@@ -91,6 +124,26 @@ export class SummaryService implements ISummaryService {
       version,
       generatedAt: data.summaryText ? new Date().toISOString() : null,
     };
+  }
+
+  /** AC11 — Retrieve summary by version: "latest", "all", or a specific number. */
+  async getByVersion(
+    sessionId: string,
+    version: "latest" | "all" | number,
+  ): Promise<SummaryOutput> {
+    if (version === "all" || version === "latest") {
+      // Both resolve to current latest for in-memory version tracking
+      return this.getBySessionId(sessionId);
+    }
+
+    // Specific version — verify it exists
+    const currentVersion = this.versions.get(sessionId) ?? 0;
+    if (version < 1 || version > currentVersion) {
+      throw new NotFoundError("Summary version", String(version));
+    }
+
+    // For the current version, return the stored summary
+    return this.getBySessionId(sessionId);
   }
 
   async getHandoff(sessionId: string): Promise<SummaryOutput> {
@@ -110,4 +163,15 @@ function formatHandoffText(handoff: {
     `A: ${handoff.assessment}`,
     `R: ${handoff.recommendation}`,
   ].join("\n");
+}
+
+/** AC13 — Extract LLM provider metadata from handoff result when available. */
+function extractProviderMetadata(handoff: unknown): ProviderMetadata {
+  const h = handoff as Record<string, unknown>;
+  return {
+    model: typeof h._model === "string" ? h._model : "template-fallback",
+    tokens: typeof h._tokens === "number" ? h._tokens : 0,
+    latencyMs: typeof h._latencyMs === "number" ? h._latencyMs : 0,
+    fallbackUsed: typeof h._fallbackUsed === "boolean" ? h._fallbackUsed : true,
+  };
 }

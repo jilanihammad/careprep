@@ -30,13 +30,14 @@ export class SummaryRepository implements ISummaryRepository {
     summaryText: string,
     handoffText: string,
     version: number,
+    providerMetadata?: unknown,
   ): Promise<void> {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       select: { responsesJson: true },
     });
 
-    // Append version marker to responses for audit trail
+    // Append version marker and provider metadata to responses for audit trail
     const responses = (session?.responsesJson as Record<string, unknown>) ?? {};
     const summaryVersions = (responses._summaryVersions as number[]) ?? [];
     summaryVersions.push(version);
@@ -46,7 +47,11 @@ export class SummaryRepository implements ISummaryRepository {
       data: {
         summaryText,
         handoffText,
-        responsesJson: { ...responses, _summaryVersions: summaryVersions },
+        responsesJson: {
+          ...responses,
+          _summaryVersions: summaryVersions,
+          ...(providerMetadata ? { _providerMetadata: providerMetadata } : {}),
+        },
       },
     });
   }

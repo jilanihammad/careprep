@@ -60,6 +60,10 @@ function buildMockHandoffBuilder(): HandoffBuilderService {
       background: "History of cardiac issues.",
       assessment: "Elevated HR, normal BP.",
       recommendation: "Recommend provider callback.",
+      _model: "mock-model",
+      _tokens: 42,
+      _latencyMs: 100,
+      _fallbackUsed: false,
     }),
   } as unknown as HandoffBuilderService;
 }
@@ -200,6 +204,7 @@ describe("SummaryService", () => {
       expect.any(String),
       expect.any(String),
       1,
+      expect.objectContaining({ model: expect.any(String) }),
     );
   });
 
@@ -293,5 +298,51 @@ describe("SummaryService", () => {
       "Callback TBD",
       "Urgent callback needed",
     );
+  });
+
+  it("sets GENERATING then READY lifecycle status (AC12)", async () => {
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    // updateStatus should have been called with GENERATING and then READY
+    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "GENERATING");
+    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "READY");
+  });
+
+  it("marks previous version as STALE on re-generation (AC12)", async () => {
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    // Should have STALE call between versions
+    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "STALE");
+  });
+
+  it("returns provider metadata on generate (AC13)", async () => {
+    const result = await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    expect(result.providerMetadata).toBeDefined();
+    expect(result.providerMetadata!.model).toBe("mock-model");
+    expect(result.providerMetadata!.tokens).toBe(42);
+    expect(result.providerMetadata!.latencyMs).toBe(100);
+    expect(result.providerMetadata!.fallbackUsed).toBe(false);
+  });
+
+  it("getByVersion returns latest summary (AC11)", async () => {
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    const result = await service.getByVersion("sess-001", "latest");
+    expect(result.sessionId).toBe("sess-001");
+  });
+
+  it("getByVersion with specific version number (AC11)", async () => {
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    const result = await service.getByVersion("sess-001", 1);
+    expect(result.sessionId).toBe("sess-001");
+  });
+
+  it("getByVersion throws for invalid version number (AC11)", async () => {
+    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+
+    await expect(service.getByVersion("sess-001", 99)).rejects.toThrow("not found");
   });
 });

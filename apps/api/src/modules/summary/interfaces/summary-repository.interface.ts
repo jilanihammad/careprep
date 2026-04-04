@@ -18,6 +18,7 @@ export interface ISummaryRepository {
     summaryText: string,
     handoffText: string,
     version: number,
+    providerMetadata?: unknown,
   ): Promise<void>;
   updateStatus(sessionId: string, status: SummaryStatus): Promise<void>;
 }

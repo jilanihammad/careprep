@@ -13,6 +13,7 @@ export interface CreateSessionData {
 
 export interface UpdateSessionData {
   status?: string;
+  complaintCategoryId?: string;
   checklistJson?: unknown;
   responsesJson?: unknown;
   readinessJson?: unknown;

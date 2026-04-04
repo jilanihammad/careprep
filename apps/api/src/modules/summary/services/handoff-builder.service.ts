@@ -26,26 +26,33 @@ export class HandoffBuilderService {
     nurseName: string,
     callbackNumber: string,
     nurseRecommendation?: string,
-  ): Promise<SbarHandoff> {
+  ): Promise<SbarHandoff & { [key: string]: unknown }> {
     try {
       const handoff = await this.tryLlmHandoff(summaryText, nurseRecommendation);
       return handoff;
     } catch {
       // Fallback to template-only on any LLM failure
-      return buildSbarFromTemplate(
+      const fallback = buildSbarFromTemplate(
         chiefComplaint,
         responses,
         nurseName,
         callbackNumber,
         nurseRecommendation,
       );
+      return {
+        ...fallback,
+        _model: "template-fallback",
+        _tokens: 0,
+        _latencyMs: 0,
+        _fallbackUsed: true,
+      };
     }
   }
 
   private async tryLlmHandoff(
     summaryText: string,
     nurseRecommendation?: string,
-  ): Promise<SbarHandoff> {
+  ): Promise<SbarHandoff & { [key: string]: unknown }> {
     const result = await withTimeout(
       this.llmService.generateHandoff(summaryText),
       FALLBACK_TIMEOUT_MS,
@@ -64,7 +71,14 @@ export class HandoffBuilderService {
       throw new Error(`SBAR validation failed: ${validation.errors.join(", ")}`);
     }
 
-    return handoff;
+    // AC13 — Attach LLM provider metadata for upstream consumption
+    return {
+      ...handoff,
+      _model: result.model,
+      _tokens: result.tokensUsed,
+      _latencyMs: result.latencyMs,
+      _fallbackUsed: result.fallbackUsed,
+    };
   }
 }
 

@@ -57,14 +57,43 @@ export class SessionService implements ISessionService {
   async selectComplaint(
     id: string,
     facilityId: string,
-    _input: SelectComplaintInput,
+    input: SelectComplaintInput,
   ): Promise<SessionOutput> {
     const session = await this.requireSession(id, facilityId);
     this.requireStatus(session, "IN_PROGRESS");
+
+    // Re-generate checklist with the updated complaint category (includes emergency check)
+    const result = await this.checklistEngine.generate({
+      sessionId: id,
+      facilityId,
+      complaintCategory: input.complaintCategoryId,
+      chiefComplaintText: session.chiefComplaintText,
+      mode: session.mode,
+      priority: session.priority,
+      patientId: session.patientId,
+    });
+
+    const checklistData: ChecklistData = {
+      schema_version: 1,
+      sections: result.sections,
+      generatedAt: new Date().toISOString(),
+      source: result.source,
+    };
+
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
     const updated = await this.repo.update(
       id,
       facilityId,
-      { status: "IN_PROGRESS" },
+      {
+        complaintCategoryId: input.complaintCategoryId,
+        checklistJson: checklistData,
+        providerMetadata: {
+          ...meta,
+          isEmergency: result.isEmergency,
+          emergencyProtocol: result.emergencyProtocol,
+          lastActiveAt: new Date().toISOString(),
+        },
+      },
       this.getVersion(session),
     );
     this.emitAuditEvent("SESSION_COMPLAINT_SELECTED", updated);
@@ -111,6 +140,7 @@ export class SessionService implements ISessionService {
           checklistIdempotencyKey: idempotencyKey,
           isEmergency: result.isEmergency,
           emergencyProtocol: result.emergencyProtocol,
+          lastActiveAt: new Date().toISOString(),
         },
       },
       this.getVersion(session),
@@ -146,12 +176,20 @@ export class SessionService implements ISessionService {
       skipped: input.skipped,
     };
 
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
     const updated = await this.repo.update(
       id,
       facilityId,
-      { responsesJson: responses },
+      {
+        responsesJson: responses,
+        providerMetadata: {
+          ...meta,
+          lastActiveAt: new Date().toISOString(),
+        },
+      },
       this.getVersion(session),
     );
+    this.emitAuditEvent("SESSION_RESPONSE_UPDATED", updated);
     return this.toOutput(updated);
   }
 
@@ -163,6 +201,15 @@ export class SessionService implements ISessionService {
     if (status === "COMPLETED") {
       updateData.completedAt = new Date();
       updateData.durationSeconds = Math.round((Date.now() - session.createdAt.getTime()) / 1000);
+    }
+
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
+    if (status === "ABANDONED") {
+      updateData.providerMetadata = {
+        ...meta,
+        lastActiveAt: meta.lastActiveAt ?? new Date().toISOString(),
+        abandonedAt: new Date().toISOString(),
+      };
     }
 
     const updated = await this.repo.update(id, facilityId, updateData, this.getVersion(session));

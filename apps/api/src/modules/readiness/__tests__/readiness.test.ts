@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { PrismaClient } from "@careprep/db";
 import { ReadinessService } from "../services/readiness.service.js";
 import { GenericRule } from "../rules/generic.rule.js";
@@ -115,10 +115,22 @@ describe("ReadinessService", () => {
   let eventBus: GlobalEventBus;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     prisma = buildMockPrisma();
     eventBus = buildMockEventBus();
     service = new ReadinessService(prisma, eventBus);
   });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Helper: evaluate with debounce — advances timers then awaits result. */
+  function evaluateWithDebounce(svc: ReadinessService, sessionId: string) {
+    const promise = svc.evaluate(sessionId);
+    vi.advanceTimersByTime(500);
+    return promise;
+  }
 
   it("returns READY when all required fields are answered", async () => {
     const genericFields = new GenericRule().requiredFields().map((f) => f.questionId);
@@ -126,7 +138,7 @@ describe("ReadinessService", () => {
     prisma = buildMockPrisma({ responsesJson: answers });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await service.evaluate("sess-001");
+    const result = await evaluateWithDebounce(service, "sess-001");
 
     expect(result.status).toBe("READY");
     expect(result.missingFields).toHaveLength(0);
@@ -139,7 +151,7 @@ describe("ReadinessService", () => {
     prisma = buildMockPrisma({ responsesJson: answers });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await service.evaluate("sess-001");
+    const result = await evaluateWithDebounce(service, "sess-001");
 
     expect(result.status).toBe("NOT_READY");
     expect(result.missingFields.length).toBeGreaterThan(0);
@@ -147,15 +159,49 @@ describe("ReadinessService", () => {
     expect(result.missingFields.map((f) => f.questionId)).toContain("vitals_bp");
   });
 
+  it("missing fields include code field (AC5)", async () => {
+    const answers = makeAnswers(["patient_id"]);
+    prisma = buildMockPrisma({ responsesJson: answers });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await evaluateWithDebounce(service, "sess-001");
+
+    expect(result.missingFields.length).toBeGreaterThan(0);
+    for (const f of result.missingFields) {
+      expect(f.code).toBe("MISSING_REQUIRED_FIELD");
+    }
+  });
+
+  it("debounce collapses rapid calls into one evaluation (AC14)", async () => {
+    const genericFields = new GenericRule().requiredFields().map((f) => f.questionId);
+    const answers = makeAnswers(genericFields);
+    prisma = buildMockPrisma({ responsesJson: answers });
+    service = new ReadinessService(prisma, eventBus);
+
+    // Fire 3 rapid evaluations — only the last should execute
+    service.evaluate("sess-001");
+    service.evaluate("sess-001");
+    const lastPromise = service.evaluate("sess-001");
+
+    vi.advanceTimersByTime(500);
+    const result = await lastPromise;
+
+    expect(result.status).toBe("READY");
+    // Only one actual DB call should have been made (debounced)
+    expect(prisma.session.findUnique).toHaveBeenCalledTimes(1);
+  });
+
   it("override returns OVERRIDE status with override info", async () => {
     prisma = buildMockPrisma({ responsesJson: makeAnswers(["patient_id"]) });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await service.override("sess-001", {
+    const overridePromise = service.override("sess-001", {
       userId: "nurse-001",
       userName: "Jane Doe RN",
       reason: "Patient in acute distress, proceeding per clinical judgment",
     });
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await overridePromise;
 
     expect(result.status).toBe("OVERRIDE");
     expect(result.overrideInfo).toBeDefined();
@@ -169,7 +215,9 @@ describe("ReadinessService", () => {
   it("throws NotFoundError for non-existent session", async () => {
     vi.mocked(prisma.session.findUnique).mockResolvedValue(null);
 
-    await expect(service.evaluate("nonexistent")).rejects.toThrow("not found");
+    const promise = service.evaluate("nonexistent");
+    vi.advanceTimersByTime(500);
+    await expect(promise).rejects.toThrow("not found");
   });
 
   it("handles skipped answers as unanswered", async () => {
@@ -182,7 +230,7 @@ describe("ReadinessService", () => {
     prisma = buildMockPrisma({ responsesJson: answers });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await service.evaluate("sess-001");
+    const result = await evaluateWithDebounce(service, "sess-001");
 
     expect(result.status).toBe("NOT_READY");
     expect(result.missingFields.map((f) => f.questionId)).toContain("chief_complaint");
@@ -197,7 +245,7 @@ describe("ReadinessService", () => {
     });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await service.evaluate("sess-001");
+    const result = await evaluateWithDebounce(service, "sess-001");
 
     expect(result.status).toBe("READY");
     expect(result.maxScore).toBe(chestPainFields.length);
