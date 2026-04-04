@@ -41,3 +41,17 @@ export const queryKeys = {
     auditLog: (page?: number) => ["admin", "audit-log", page ?? 1] as const,
   },
 } as const;
+
+/** Per-resource stale times (in ms) for use with TanStack Query's `staleTime` option. */
+export const staleTimes = {
+  /** Patients are relatively stable — 2 minutes. */
+  patients: 2 * 60 * 1_000,
+  /** Checklists are actively edited — 30 seconds. */
+  checklists: 30 * 1_000,
+  /** Readiness scores update in near-real-time — 15 seconds. */
+  readiness: 15 * 1_000,
+  /** Summaries are generated and rarely change — 5 minutes. */
+  summaries: 5 * 60 * 1_000,
+  /** Admin data is infrequently updated — 5 minutes. */
+  admin: 5 * 60 * 1_000,
+} as const;

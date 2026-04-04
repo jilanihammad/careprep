@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useRef, useCallback, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient, setTokens } from "@/lib/api-client";
 import {
@@ -20,6 +20,17 @@ export default function MfaPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const handleCodeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setCode(value);
+
+    // Auto-submit when the user enters exactly 6 digits.
+    if (/^\d{6}$/.test(value) && formRef.current) {
+      formRef.current.requestSubmit();
+    }
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -55,7 +66,7 @@ export default function MfaPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-950">
       <Card className="w-full max-w-sm">
-        <form onSubmit={handleSubmit}>
+        <form ref={formRef} onSubmit={handleSubmit}>
           <CardHeader>
             <CardTitle>Two-Factor Authentication</CardTitle>
             <CardDescription>
@@ -76,7 +87,7 @@ export default function MfaPage() {
               type="text"
               required
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={handleCodeChange}
               placeholder="123456 or backup code"
               autoComplete="one-time-code"
               className="text-center text-lg tracking-widest"

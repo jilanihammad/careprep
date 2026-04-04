@@ -1,11 +1,23 @@
 import { render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
+import { axe } from "vitest-axe";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
+
+// Augment vitest Assertion so `toHaveNoViolations` is recognised by tsc.
+declare module "vitest" {
+  interface Assertion<_T> {
+    toHaveNoViolations(): void;
+  }
+}
+
+// Register the matcher at runtime (top-level await is fine in ESM test files).
+const matchers = await import("vitest-axe/matchers");
+expect.extend(matchers);
 
 describe("Button", () => {
   it("renders without errors", () => {
@@ -87,5 +99,19 @@ describe("Spinner", () => {
     render(<Spinner />);
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByText("Loading")).toBeInTheDocument();
+  });
+});
+
+describe("Accessibility (axe)", () => {
+  it("Button passes axe checks", async () => {
+    const { container } = render(<Button>Accessible Button</Button>);
+    const results = await axe(container);
+    expect(results).toHaveNoViolations();
+  });
+
+  it("Input with label passes axe checks", async () => {
+    const { container } = render(<Input label="Email address" id="email" />);
+    const results = await axe(container);
+    expect(results).toHaveNoViolations();
   });
 });

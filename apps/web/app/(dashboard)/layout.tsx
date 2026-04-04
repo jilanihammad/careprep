@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Users, ClipboardList, Activity, FileText, Settings, Menu, X, LogOut } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { DarkModeToggle } from "@/components/dark-mode-toggle";
+import { ConnectionBanner } from "@/components/connection-banner";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -115,6 +116,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main content */}
       <main className="flex-1 pb-20 tablet:pb-0">
+        <ConnectionBanner />
         <div className="mx-auto max-w-7xl p-4 tablet:p-6 desktop:p-8">{children}</div>
       </main>
 

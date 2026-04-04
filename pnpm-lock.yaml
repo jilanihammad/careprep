@@ -156,6 +156,9 @@ importers:
         specifier: ^5.0.12
         version: 5.0.12(@types/react@19.2.14)(react@19.2.4)
     devDependencies:
+      "@axe-core/react":
+        specifier: ^4.11.1
+        version: 4.11.1
       "@careprep/config":
         specifier: workspace:*
         version: link:../../packages/config
@@ -201,6 +204,9 @@ importers:
       vitest:
         specifier: ^3.1.0
         version: 3.2.4(@types/node@22.19.17)(jiti@1.21.7)(jsdom@29.0.1(@noble/hashes@2.0.1))(tsx@4.21.0)(yaml@2.8.3)
+      vitest-axe:
+        specifier: ^0.1.0
+        version: 0.1.0(vitest@3.2.4(@types/node@22.19.17)(jiti@1.21.7)(jsdom@29.0.1(@noble/hashes@2.0.1))(tsx@4.21.0)(yaml@2.8.3))
 
   packages/config:
     devDependencies:
@@ -317,6 +323,12 @@ packages:
     resolution:
       {
         integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==,
+      }
+
+  "@axe-core/react@4.11.1":
+    resolution:
+      {
+        integrity: sha512-tjTsYVQw0YhmVDpayb/r55Xbda/Og3l6UCvBZ26C+MtmuSTyQ47PKzq8z3QMgKCJ0RB7lsdiDy4HwO2SKiNuHg==,
       }
 
   "@babel/code-frame@7.29.0":
@@ -4425,6 +4437,12 @@ packages:
       }
     engines: { node: ">=10" }
 
+  lodash-es@4.18.1:
+    resolution:
+      {
+        integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==,
+      }
+
   lodash.defaults@4.2.0:
     resolution:
       {
@@ -5275,6 +5293,12 @@ packages:
       }
     engines: { node: ">= 0.4" }
 
+  requestidlecallback@0.3.0:
+    resolution:
+      {
+        integrity: sha512-TWHFkT7S9p7IxLC5A1hYmAYQx2Eb9w1skrXmQ+dS1URyvR8tenMLl4lHbqEOUnpEYxNKpkVMXUgknVpBZWXXfQ==,
+      }
+
   require-from-string@2.0.2:
     resolution:
       {
@@ -6044,6 +6068,14 @@ packages:
       yaml:
         optional: true
 
+  vitest-axe@0.1.0:
+    resolution:
+      {
+        integrity: sha512-jvtXxeQPg8R/2ANTY8QicA5pvvdRP4F0FsVUAHANJ46YCDASie/cuhlSzu0DGcLmZvGBSBNsNuK3HqfaeknyvA==,
+      }
+    peerDependencies:
+      vitest: ">=0.16.0"
+
   vitest@3.2.4:
     resolution:
       {
@@ -6250,6 +6282,11 @@ snapshots:
       lru-cache: 11.2.7
 
   "@asamuzakjp/nwsapi@2.3.9": {}
+
+  "@axe-core/react@4.11.1":
+    dependencies:
+      axe-core: 4.11.2
+      requestidlecallback: 0.3.0
 
   "@babel/code-frame@7.29.0":
     dependencies:
@@ -8887,6 +8924,8 @@ snapshots:
     dependencies:
       p-locate: 5.0.0
 
+  lodash-es@4.18.1: {}
+
   lodash.defaults@4.2.0: {}
 
   lodash.includes@4.3.0: {}
@@ -9366,6 +9405,8 @@ snapshots:
       get-proto: 1.0.1
       gopd: 1.2.0
       set-function-name: 2.0.2
+
+  requestidlecallback@0.3.0: {}
 
   require-from-string@2.0.2: {}
 
@@ -9959,6 +10000,16 @@ snapshots:
       jiti: 2.6.1
       tsx: 4.21.0
       yaml: 2.8.3
+
+  vitest-axe@0.1.0(vitest@3.2.4(@types/node@22.19.17)(jiti@1.21.7)(jsdom@29.0.1(@noble/hashes@2.0.1))(tsx@4.21.0)(yaml@2.8.3)):
+    dependencies:
+      aria-query: 5.3.2
+      axe-core: 4.11.2
+      chalk: 5.6.2
+      dom-accessibility-api: 0.5.16
+      lodash-es: 4.18.1
+      redent: 3.0.0
+      vitest: 3.2.4(@types/node@22.19.17)(jiti@1.21.7)(jsdom@29.0.1(@noble/hashes@2.0.1))(tsx@4.21.0)(yaml@2.8.3)
 
   vitest@3.2.4(@types/node@22.19.17)(jiti@1.21.7)(jsdom@29.0.1(@noble/hashes@2.0.1))(tsx@4.21.0)(yaml@2.8.3):
     dependencies:
