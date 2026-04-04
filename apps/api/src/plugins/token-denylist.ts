@@ -1,4 +1,5 @@
 import type { ITokenDenylist } from "../modules/auth/interfaces/auth-service.interface.js";
+import { authEventBus } from "../modules/auth/events/event-bus.js";
 
 const DENYLIST_PREFIX = "token:deny:";
 
@@ -16,6 +17,12 @@ export class RedisTokenDenylist implements ITokenDenylist {
 
   async add(token: string, ttlSeconds: number): Promise<void> {
     await this.redis.set(`${DENYLIST_PREFIX}${token}`, "1", "EX", ttlSeconds);
+    authEventBus.emitAuthEvent({
+      type: "AUTH_REVOCATION",
+      userId: "system",
+      reason: "Token added to denylist",
+      timestamp: new Date(),
+    });
   }
 
   async has(token: string): Promise<boolean> {
@@ -30,6 +37,12 @@ export class InMemoryTokenDenylist implements ITokenDenylist {
 
   async add(token: string, ttlSeconds: number): Promise<void> {
     this.store.set(token, Date.now() + ttlSeconds * 1000);
+    authEventBus.emitAuthEvent({
+      type: "AUTH_REVOCATION",
+      userId: "system",
+      reason: "Token added to denylist",
+      timestamp: new Date(),
+    });
   }
 
   async has(token: string): Promise<boolean> {

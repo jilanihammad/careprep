@@ -1,6 +1,7 @@
 import type { FastifyRequest, FastifyReply, HookHandlerDoneFunction } from "fastify";
 import { ForbiddenError, UnauthorizedError } from "@careprep/shared";
 import { UserRole } from "@careprep/db";
+import { authEventBus } from "../modules/auth/events/event-bus.js";
 
 const ROLE_HIERARCHY: Record<string, number> = {
   [UserRole.NURSE]: 1,
@@ -32,6 +33,13 @@ export function authorize(minRoles: UserRole[]) {
 
     const userLevel = ROLE_HIERARCHY[user.role] ?? 0;
     if (userLevel < minLevel) {
+      authEventBus.emitAuthEvent({
+        type: "AUTH_ROLE_CHECK",
+        userId: user.sub,
+        requiredRoles: minRoles,
+        granted: false,
+        timestamp: new Date(),
+      });
       done(new ForbiddenError("Insufficient role permissions"));
       return;
     }
@@ -41,10 +49,25 @@ export function authorize(minRoles: UserRole[]) {
     if (user.role !== UserRole.SUPER_ADMIN) {
       const facilityId = extractFacilityId(request);
       if (facilityId && facilityId !== user.fid) {
+        authEventBus.emitAuthEvent({
+          type: "AUTH_ROLE_CHECK",
+          userId: user.sub,
+          requiredRoles: minRoles,
+          granted: false,
+          timestamp: new Date(),
+        });
         done(new ForbiddenError("Access denied for this facility"));
         return;
       }
     }
+
+    authEventBus.emitAuthEvent({
+      type: "AUTH_ROLE_CHECK",
+      userId: user.sub,
+      requiredRoles: minRoles,
+      granted: true,
+      timestamp: new Date(),
+    });
 
     done();
   };

@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { AuthController } from "./auth.controller.js";
+import { authorize } from "../../middleware/rbac.js";
+import { UserRole } from "@careprep/db";
 
 export function buildAuthRoutes(
   controller: AuthController,
@@ -17,6 +19,15 @@ export function buildAuthRoutes(
 
       protectedScope.post("/logout", (req, reply) => controller.logout(req, reply));
       protectedScope.post("/mfa/setup", (req, reply) => controller.setupMfa(req, reply));
+
+      // Admin routes
+      protectedScope.post(
+        "/admin/mfa/reset/:userId",
+        {
+          preHandler: authorize([UserRole.FACILITY_ADMIN, UserRole.SUPER_ADMIN]),
+        },
+        (req, reply) => controller.adminResetMfa(req, reply),
+      );
     });
   };
 }

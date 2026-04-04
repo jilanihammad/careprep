@@ -59,9 +59,22 @@ export interface TokenRefreshEvent extends BaseAuthEvent {
   type: "AUTH_TOKEN_REFRESH";
 }
 
+export interface AuthRevocationEvent extends BaseAuthEvent {
+  type: "AUTH_REVOCATION";
+  reason: string;
+}
+
+export interface AuthRoleCheckEvent extends BaseAuthEvent {
+  type: "AUTH_ROLE_CHECK";
+  requiredRoles: string[];
+  granted: boolean;
+}
+
 export type AuthEvent =
   | LoginSuccessEvent
   | LoginFailureEvent
   | LogoutEvent
   | MfaVerifyEvent
-  | TokenRefreshEvent;
+  | TokenRefreshEvent
+  | AuthRevocationEvent
+  | AuthRoleCheckEvent;

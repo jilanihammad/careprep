@@ -17,7 +17,14 @@ export class AuthController {
     }
 
     const { email, password, facilityId } = parsed.data;
-    const result = await this.authService.login(email, password, facilityId, req.ip);
+    const body = req.body as { deviceFingerprint?: string };
+    const result = await this.authService.login(
+      email,
+      password,
+      facilityId,
+      req.ip,
+      body.deviceFingerprint,
+    );
 
     if (result.requiresMfa) {
       return reply.status(200).send({ requiresMfa: true, mfaToken: result.mfaToken });
@@ -37,7 +44,13 @@ export class AuthController {
     }
 
     const { mfaToken, code, backupCode } = parsed.data;
-    const tokens = await this.authService.verifyMfa(mfaToken, code ?? backupCode ?? "", req.ip);
+    const body = req.body as { deviceFingerprint?: string };
+    const tokens = await this.authService.verifyMfa(
+      mfaToken,
+      code ?? backupCode ?? "",
+      req.ip,
+      body.deviceFingerprint,
+    );
 
     return reply.status(200).send({
       accessToken: tokens.accessToken,
@@ -53,12 +66,12 @@ export class AuthController {
   }
 
   async refresh(req: FastifyRequest, reply: FastifyReply) {
-    const body = req.body as { refreshToken?: string };
+    const body = req.body as { refreshToken?: string; facilityId?: string };
     if (!body.refreshToken) {
       throw new ValidationError("refreshToken is required");
     }
 
-    const tokens = await this.authService.refresh(body.refreshToken, req.ip);
+    const tokens = await this.authService.refresh(body.refreshToken, req.ip, body.facilityId);
 
     return reply.status(200).send({
       accessToken: tokens.accessToken,
@@ -78,6 +91,18 @@ export class AuthController {
     }
 
     await this.authService.logout(accessToken, body.refreshToken, user.sub, req.ip);
+    return reply.status(204).send();
+  }
+
+  async adminResetMfa(req: FastifyRequest, reply: FastifyReply) {
+    const user = (req as FastifyRequest & { user: { sub: string; role: string; fid: string } })
+      .user;
+    const params = req.params as { userId?: string };
+    if (!params.userId) {
+      throw new ValidationError("userId param is required");
+    }
+
+    await this.authService.adminResetMfa(params.userId, user.sub, user.role, user.fid);
     return reply.status(204).send();
   }
 }

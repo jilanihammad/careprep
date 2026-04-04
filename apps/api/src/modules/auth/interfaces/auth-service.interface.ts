@@ -12,14 +12,26 @@ export interface IAuthService {
     password: string,
     facilityId: string,
     ipAddress?: string,
+    deviceFingerprint?: string,
   ): Promise<LoginResponse>;
-  verifyMfa(mfaToken: string, code: string, ipAddress?: string): Promise<TokenPair>;
-  refresh(refreshToken: string, ipAddress?: string): Promise<TokenPair>;
+  verifyMfa(
+    mfaToken: string,
+    code: string,
+    ipAddress?: string,
+    deviceFingerprint?: string,
+  ): Promise<TokenPair>;
+  refresh(refreshToken: string, ipAddress?: string, targetFacilityId?: string): Promise<TokenPair>;
   logout(
     accessToken: string,
     refreshToken: string,
     userId: string,
     ipAddress?: string,
+  ): Promise<void>;
+  adminResetMfa(
+    targetUserId: string,
+    requestingUserId: string,
+    requestingRole: string,
+    requestingFacilityId: string,
   ): Promise<void>;
 }
 

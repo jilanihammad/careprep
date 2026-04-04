@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { prisma } from "@careprep/db";
 import { UserRepository } from "./repositories/user.repository.js";
 import { RefreshTokenRepository } from "./repositories/refresh-token.repository.js";
+import { DeviceTrustRepository } from "./repositories/device-trust.repository.js";
 import { JwtService } from "./services/jwt.service.js";
 import { MfaService } from "./services/mfa.service.js";
 import { AuthService } from "./services/auth.service.js";
@@ -14,6 +15,9 @@ import type { ITokenDenylist } from "./interfaces/auth-service.interface.js";
 
 export const authModule: FastifyPluginAsync = async (app) => {
   // --- DI Wiring ---
+  if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET required in production");
+  }
   const jwtSecret = process.env.JWT_SECRET ?? "dev-secret-change-me";
 
   // Token denylist: use Redis if REDIS_URL is set, else in-memory
@@ -34,9 +38,14 @@ export const authModule: FastifyPluginAsync = async (app) => {
   // Repositories (ONLY place with Prisma queries)
   const userRepo = new UserRepository(prisma);
   const refreshTokenRepo = new RefreshTokenRepository(prisma);
+  const deviceTrustRepo = new DeviceTrustRepository(prisma);
 
   // Services
-  const jwtService = new JwtService(jwtSecret);
+  const jwtService = new JwtService({
+    secret: jwtSecret,
+    accessExpiry: process.env.JWT_ACCESS_EXPIRY,
+    mfaTokenExpiry: process.env.JWT_MFA_TOKEN_EXPIRY,
+  });
   const mfaService = new MfaService(userRepo);
   const authService = new AuthService(
     userRepo,
@@ -44,6 +53,15 @@ export const authModule: FastifyPluginAsync = async (app) => {
     jwtService,
     mfaService,
     tokenDenylist,
+    deviceTrustRepo,
+    {
+      refreshTokenTtlMs: process.env.REFRESH_TOKEN_TTL_MS
+        ? parseInt(process.env.REFRESH_TOKEN_TTL_MS, 10)
+        : undefined,
+      saltRounds: process.env.BCRYPT_SALT_ROUNDS
+        ? parseInt(process.env.BCRYPT_SALT_ROUNDS, 10)
+        : undefined,
+    },
   );
 
   // Controller

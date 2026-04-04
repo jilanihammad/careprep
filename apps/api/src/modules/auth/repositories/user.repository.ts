@@ -68,4 +68,11 @@ export class UserRepository implements IAuthRepository {
     });
     return true;
   }
+
+  async resetMfa(userId: string): Promise<void> {
+    await this.db.user.update({
+      where: { id: userId },
+      data: { mfaSecret: null, backupCodes: [], mfaEnabled: false },
+    });
+  }
 }

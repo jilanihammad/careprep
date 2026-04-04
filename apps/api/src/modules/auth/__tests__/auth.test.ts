@@ -14,6 +14,23 @@ import type { MfaService } from "../services/mfa.service.js";
 import type { FastifyRequest, FastifyReply, HookHandlerDoneFunction } from "fastify";
 import bcrypt from "bcryptjs";
 
+// Suppress event bus emissions in tests
+vi.mock("../events/event-bus.js", () => ({
+  authEventBus: {
+    emitAuthEvent: vi.fn(),
+    on: vi.fn(),
+    emit: vi.fn(),
+  },
+}));
+
+vi.mock("../../../modules/auth/events/event-bus.js", () => ({
+  authEventBus: {
+    emitAuthEvent: vi.fn(),
+    on: vi.fn(),
+    emit: vi.fn(),
+  },
+}));
+
 // ============================
 // Password Policy Tests
 // ============================
@@ -51,7 +68,7 @@ describe("JWT Service", () => {
   let jwtService: JwtService;
 
   beforeEach(() => {
-    jwtService = new JwtService(secret);
+    jwtService = new JwtService({ secret });
   });
 
   it("signs and verifies access tokens with correct payload shape", () => {
@@ -147,6 +164,7 @@ describe("Auth Service", () => {
       saveMfaSecret: vi.fn().mockResolvedValue(undefined),
       enableMfa: vi.fn().mockResolvedValue(undefined),
       consumeBackupCode: vi.fn().mockResolvedValue(false),
+      resetMfa: vi.fn().mockResolvedValue(undefined),
     };
 
     mockRefreshRepo = {
@@ -161,7 +179,7 @@ describe("Auth Service", () => {
       has: vi.fn().mockResolvedValue(false),
     };
 
-    jwtService = new JwtService(jwtSecret);
+    jwtService = new JwtService({ secret: jwtSecret });
     const mockMfaService = {} as MfaService;
     authService = new AuthService(
       mockAuthRepo,

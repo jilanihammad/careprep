@@ -1,20 +1,35 @@
-import jwt from "jsonwebtoken";
+import jwt, { type SignOptions } from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import type { IJwtService } from "../interfaces/auth-service.interface.js";
 
-const ACCESS_EXPIRY = "15m";
-const MFA_TOKEN_EXPIRY = "5m";
+type ExpiresIn = NonNullable<SignOptions["expiresIn"]>;
+
+export interface JwtServiceOptions {
+  secret: string;
+  accessExpiry?: string;
+  mfaTokenExpiry?: string;
+}
 
 export class JwtService implements IJwtService {
-  constructor(private readonly secret: string) {}
+  private readonly secret: string;
+  private readonly accessExpiry: string;
+  private readonly mfaTokenExpiry: string;
+
+  constructor(options: JwtServiceOptions) {
+    this.secret = options.secret;
+    this.accessExpiry = options.accessExpiry ?? "15m";
+    this.mfaTokenExpiry = options.mfaTokenExpiry ?? "5m";
+  }
 
   signAccess(payload: { sub: string; role: string; fid: string }): string {
-    return jwt.sign(payload, this.secret, { expiresIn: ACCESS_EXPIRY });
+    return jwt.sign(payload, this.secret, {
+      expiresIn: this.accessExpiry as ExpiresIn,
+    });
   }
 
   signMfaToken(userId: string): string {
     return jwt.sign({ sub: userId, purpose: "mfa" }, this.secret, {
-      expiresIn: MFA_TOKEN_EXPIRY,
+      expiresIn: this.mfaTokenExpiry as ExpiresIn,
     });
   }
 

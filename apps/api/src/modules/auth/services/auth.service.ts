@@ -1,9 +1,11 @@
 import bcrypt from "bcryptjs";
-import { UnauthorizedError, ValidationError } from "@careprep/shared";
+import { UnauthorizedError, ForbiddenError, ValidationError } from "@careprep/shared";
+import { UserRole } from "@careprep/db";
 import type { IAuthService } from "../interfaces/auth-service.interface.js";
 import type {
   IAuthRepository,
   IRefreshTokenRepository,
+  IDeviceTrustRepository,
 } from "../interfaces/auth-repository.interface.js";
 import type { LoginResponse, TokenPair } from "../types/auth.types.js";
 import type { JwtService } from "./jwt.service.js";
@@ -12,23 +14,38 @@ import type { ITokenDenylist } from "../interfaces/auth-service.interface.js";
 import { validatePassword } from "../validators/password-policy.validator.js";
 import { authEventBus } from "../events/event-bus.js";
 
-const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const SALT_ROUNDS = 12;
+const DEFAULT_REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const DEFAULT_SALT_ROUNDS = 12;
+const DEVICE_TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+export interface AuthServiceOptions {
+  refreshTokenTtlMs?: number;
+  saltRounds?: number;
+}
 
 export class AuthService implements IAuthService {
+  private readonly refreshTokenTtlMs: number;
+  private readonly saltRounds: number;
+
   constructor(
     private readonly authRepo: IAuthRepository,
     private readonly refreshTokenRepo: IRefreshTokenRepository,
     private readonly jwtService: JwtService,
     private readonly mfaService: MfaService,
     private readonly tokenDenylist: ITokenDenylist,
-  ) {}
+    private readonly deviceTrustRepo?: IDeviceTrustRepository,
+    options?: AuthServiceOptions,
+  ) {
+    this.refreshTokenTtlMs = options?.refreshTokenTtlMs ?? DEFAULT_REFRESH_TOKEN_TTL_MS;
+    this.saltRounds = options?.saltRounds ?? DEFAULT_SALT_ROUNDS;
+  }
 
   async login(
     email: string,
     password: string,
     facilityId: string,
     ipAddress?: string,
+    deviceFingerprint?: string,
   ): Promise<LoginResponse> {
     const user = await this.authRepo.findUserByEmail(email);
     if (!user || !user.passwordHash) {
@@ -60,8 +77,29 @@ export class AuthService implements IAuthService {
       throw new UnauthorizedError("No access to specified facility");
     }
 
-    // MFA check
+    // MFA check — skip if device is trusted
     if (user.mfaEnabled) {
+      if (deviceFingerprint && this.deviceTrustRepo) {
+        const trusted = await this.deviceTrustRepo.findTrusted(
+          user.id,
+          deviceFingerprint,
+          facilityId,
+        );
+        if (trusted) {
+          // Device is trusted — skip MFA
+          await this.authRepo.updateLastLogin(user.id);
+          const tokens = await this.issueTokens(user.id, user.role, facilityId);
+          authEventBus.emitAuthEvent({
+            type: "AUTH_LOGIN_SUCCESS",
+            userId: user.id,
+            facilityId,
+            ipAddress,
+            timestamp: new Date(),
+          });
+          return { requiresMfa: false, tokens };
+        }
+      }
+
       const mfaToken = this.jwtService.signMfaToken(user.id);
       return { requiresMfa: true, mfaToken };
     }
@@ -80,7 +118,12 @@ export class AuthService implements IAuthService {
     return { requiresMfa: false, tokens };
   }
 
-  async verifyMfa(mfaToken: string, code: string, ipAddress?: string): Promise<TokenPair> {
+  async verifyMfa(
+    mfaToken: string,
+    code: string,
+    ipAddress?: string,
+    deviceFingerprint?: string,
+  ): Promise<TokenPair> {
     const { sub: userId } = this.jwtService.verifyMfaToken(mfaToken);
     const user = await this.authRepo.findUserById(userId);
     if (!user) throw new UnauthorizedError("User not found");
@@ -108,10 +151,20 @@ export class AuthService implements IAuthService {
     const facilityId = user.userFacilities[0]?.facilityId;
     if (!facilityId) throw new UnauthorizedError("No facility assigned");
 
+    // Create DeviceTrust entry after successful MFA verification
+    if (deviceFingerprint && this.deviceTrustRepo) {
+      const expiresAt = new Date(Date.now() + DEVICE_TRUST_TTL_MS);
+      await this.deviceTrustRepo.create(user.id, deviceFingerprint, facilityId, expiresAt);
+    }
+
     return this.issueTokens(user.id, user.role, facilityId);
   }
 
-  async refresh(refreshToken: string, ipAddress?: string): Promise<TokenPair> {
+  async refresh(
+    refreshToken: string,
+    ipAddress?: string,
+    targetFacilityId?: string,
+  ): Promise<TokenPair> {
     const stored = await this.refreshTokenRepo.findByToken(refreshToken);
     if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
       throw new UnauthorizedError("Invalid or expired refresh token");
@@ -123,7 +176,17 @@ export class AuthService implements IAuthService {
     const user = await this.authRepo.findUserById(stored.userId);
     if (!user) throw new UnauthorizedError("User not found");
 
-    const facilityId = user.userFacilities[0]?.facilityId;
+    // Determine facility — use target if provided and user has access, else default
+    let facilityId: string | undefined;
+    if (targetFacilityId) {
+      const hasFacility = user.userFacilities.some((uf) => uf.facilityId === targetFacilityId);
+      if (!hasFacility) {
+        throw new UnauthorizedError("No access to specified facility");
+      }
+      facilityId = targetFacilityId;
+    } else {
+      facilityId = user.userFacilities[0]?.facilityId;
+    }
     if (!facilityId) throw new UnauthorizedError("No facility assigned");
 
     authEventBus.emitAuthEvent({
@@ -156,6 +219,14 @@ export class AuthService implements IAuthService {
     await this.refreshTokenRepo.revoke(refreshToken);
 
     authEventBus.emitAuthEvent({
+      type: "AUTH_REVOCATION",
+      userId,
+      reason: "User logout",
+      ipAddress,
+      timestamp: new Date(),
+    });
+
+    authEventBus.emitAuthEvent({
       type: "AUTH_LOGOUT",
       userId,
       ipAddress,
@@ -163,21 +234,50 @@ export class AuthService implements IAuthService {
     });
   }
 
+  async adminResetMfa(
+    targetUserId: string,
+    requestingUserId: string,
+    requestingRole: string,
+    requestingFacilityId: string,
+  ): Promise<void> {
+    const targetUser = await this.authRepo.findUserById(targetUserId);
+    if (!targetUser) throw new UnauthorizedError("User not found");
+
+    // Non-SUPER_ADMIN must be in same facility as target
+    if (requestingRole !== UserRole.SUPER_ADMIN) {
+      const targetInFacility = targetUser.userFacilities.some(
+        (uf) => uf.facilityId === requestingFacilityId,
+      );
+      if (!targetInFacility) {
+        throw new ForbiddenError("Cannot reset MFA for user in a different facility");
+      }
+    }
+
+    await this.authRepo.resetMfa(targetUserId);
+
+    authEventBus.emitAuthEvent({
+      type: "AUTH_REVOCATION",
+      userId: requestingUserId,
+      reason: `Admin MFA reset for user ${targetUserId}`,
+      timestamp: new Date(),
+    });
+  }
+
   private async issueTokens(userId: string, role: string, facilityId: string): Promise<TokenPair> {
     const accessToken = this.jwtService.signAccess({ sub: userId, role, fid: facilityId });
     const refreshTokenValue = this.jwtService.generateRefreshToken();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const expiresAt = new Date(Date.now() + this.refreshTokenTtlMs);
 
     await this.refreshTokenRepo.create(userId, refreshTokenValue, expiresAt);
     return { accessToken, refreshToken: refreshTokenValue };
   }
 
   /** Hash a password (for user creation / password change). */
-  static async hashPassword(password: string): Promise<string> {
+  async hashPassword(password: string): Promise<string> {
     const result = validatePassword(password);
     if (!result.valid) {
       throw new ValidationError("Password does not meet policy", result.errors);
     }
-    return bcrypt.hash(password, SALT_ROUNDS);
+    return bcrypt.hash(password, this.saltRounds);
   }
 }
