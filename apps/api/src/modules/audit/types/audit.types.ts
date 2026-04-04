@@ -46,6 +46,7 @@ export interface CreateAuditEntry {
   entityType: string;
   entityId: string;
   ipAddress?: string | null;
+  userAgent?: string;
   detailsJson?: AuditDetails | null;
 }
 

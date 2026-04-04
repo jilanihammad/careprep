@@ -68,6 +68,7 @@ const auditLoggerPlugin: FastifyPluginAsync = async (app) => {
           ipAddress: request.ip,
           timestamp: new Date(),
           facilityId: request.user.fid,
+          userAgent: request.headers["user-agent"],
         });
         break;
       }

@@ -10,6 +10,8 @@ import { buildCorsOptions } from "./security/cors.config.js";
 import { buildAuthenticatePlugin } from "./plugins/authenticate.js";
 import { JwtService } from "./modules/auth/services/jwt.service.js";
 import { InMemoryTokenDenylist } from "./plugins/token-denylist.js";
+import { phiRateLimit } from "./plugins/phi-rate-limit.js";
+import { llmRateLimit } from "./plugins/llm-rate-limit.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -47,8 +49,18 @@ export function buildApp() {
   const authenticatePlugin = buildAuthenticatePlugin(jwtService, tokenDenylist);
   app.register(buildAuditModule(authenticatePlugin), { prefix: "/api/v1/audit" });
 
-  // app.register(patientModule, { prefix: '/api/v1/patients' });
-  // etc.
+  // PHI rate limit — applies to patient and session routes (60/min/user)
+  app.register(async (scope) => {
+    await scope.register(phiRateLimit);
+    // scope.register(patientModule, { prefix: '/api/v1/patients' });
+    // scope.register(sessionModule, { prefix: '/api/v1/sessions' });
+  });
+
+  // LLM generation rate limit — applies to generation routes (10/min/user)
+  app.register(async (scope) => {
+    await scope.register(llmRateLimit);
+    // scope.register(generationModule, { prefix: '/api/v1/generate' });
+  });
 
   return app;
 }

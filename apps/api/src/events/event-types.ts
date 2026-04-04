@@ -53,6 +53,7 @@ export interface PhiAccessEvent extends BaseEvent {
   entityId: string;
   action: string;
   facilityId?: string;
+  userAgent?: string;
 }
 
 // --- Emergency access events ---

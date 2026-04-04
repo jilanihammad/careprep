@@ -12,13 +12,9 @@ export function createAuditEventHandler(auditService: IAuditService) {
     const entry = mapEventToAuditEntry(event);
     if (!entry) return;
 
-    try {
-      await auditService.log(entry);
-    } catch (err) {
-      // Log but don't crash event processing — the request-level
-      // fail-closed behavior is handled by the error-handler plugin.
-      console.error("[audit-handler] Failed to write audit log:", err);
-    }
+    // Fail-closed: re-throw so the error-handler plugin returns 503.
+    // Swallowing audit write failures would violate HIPAA requirements.
+    await auditService.log(entry);
   };
 }
 
@@ -86,6 +82,7 @@ function mapEventToAuditEntry(event: DomainEvent): CreateAuditEntry | null {
         entityType: event.entityType,
         entityId: event.entityId,
         ipAddress: event.ipAddress,
+        userAgent: event.userAgent,
         detailsJson: { facilityId: event.facilityId },
       };
 
