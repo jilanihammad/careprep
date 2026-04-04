@@ -25,3 +25,20 @@ export type {
   OrganizationSettings,
   ProviderMetadata,
 } from "./schemas/index.js";
+
+// Domain types
+export type { Patient, PatientListItem } from "./types/patient.types.js";
+export type {
+  AnswerType,
+  ChecklistQuestion,
+  ChecklistSection,
+  ChecklistItem,
+  ResponseValue,
+  SessionResponses,
+  ReadinessSeverity,
+  ReadinessFlag,
+  ReadinessState,
+  Session,
+  SessionStatus,
+} from "./types/session.types.js";
+export type { SBARSection, SBARSummary, SummaryOutput } from "./types/summary.types.js";

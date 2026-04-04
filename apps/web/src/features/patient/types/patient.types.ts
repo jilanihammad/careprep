@@ -1,0 +1,23 @@
+export type { Patient, PatientListItem } from "@careprep/shared";
+
+/** Props for presentational patient components. */
+export interface PatientCardProps {
+  id: string;
+  firstName: string;
+  lastName: string;
+  room: string;
+  mrn: string;
+  activeSessionId: string | null;
+  onContinuePrep?: (sessionId: string) => void;
+}
+
+export interface PatientListProps {
+  patients: PatientCardProps[];
+  isLoading: boolean;
+  onContinuePrep: (sessionId: string) => void;
+}
+
+export interface PatientSearchProps {
+  value: string;
+  onChange: (value: string) => void;
+}

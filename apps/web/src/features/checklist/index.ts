@@ -1,2 +1,10 @@
-// Feature: checklist — pre-call checklists, item management
-// Components and hooks are exported from here as the feature grows.
+export { ChecklistHeader } from "./components/ChecklistHeader";
+export { ChecklistSection } from "./components/ChecklistSection";
+export { ChecklistQuestion } from "./components/ChecklistQuestion";
+export { EmergencyBanner } from "./components/EmergencyBanner";
+export { ReadinessStrip } from "./components/ReadinessStrip";
+export { ChecklistContainer } from "./containers/ChecklistContainer";
+export { useSession } from "./hooks/useSession";
+export { useSaveResponses } from "./hooks/useChecklist";
+export { useReadiness } from "./hooks/useReadiness";
+export { useChecklistStore } from "./stores/checklist.store";

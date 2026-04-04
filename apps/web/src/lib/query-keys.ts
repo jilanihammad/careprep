@@ -34,6 +34,12 @@ export const queryKeys = {
     byPatient: (patientId: string) => ["summaries", "patient", patientId] as const,
   },
 
+  sessions: {
+    all: ["sessions"] as const,
+    detail: (sessionId: string) => ["sessions", "detail", sessionId] as const,
+    byPatient: (patientId: string) => ["sessions", "patient", patientId] as const,
+  },
+
   admin: {
     all: ["admin"] as const,
     users: () => ["admin", "users"] as const,
@@ -52,6 +58,8 @@ export const staleTimes = {
   readiness: 15 * 1_000,
   /** Summaries are generated and rarely change — 5 minutes. */
   summaries: 5 * 60 * 1_000,
+  /** Sessions are actively being worked — 30 seconds. */
+  sessions: 30 * 1_000,
   /** Admin data is infrequently updated — 5 minutes. */
   admin: 5 * 60 * 1_000,
 } as const;

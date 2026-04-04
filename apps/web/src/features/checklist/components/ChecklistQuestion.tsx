@@ -1,0 +1,119 @@
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Badge } from "@/components/ui/badge";
+import type { ChecklistQuestionProps } from "../types/checklist.types";
+
+export function ChecklistQuestion({
+  id,
+  text,
+  type,
+  required,
+  options,
+  ehrValue,
+  value,
+  onChange,
+}: ChecklistQuestionProps) {
+  const handleChange = (newValue: unknown) => {
+    onChange(id, newValue);
+  };
+
+  return (
+    <div className="space-y-2 py-3">
+      <div className="flex items-start gap-2">
+        <label htmlFor={`q-${id}`} className="text-sm font-medium text-gray-900 dark:text-gray-100">
+          {text}
+          {required && <span className="ml-1 text-red-500">*</span>}
+        </label>
+        {ehrValue != null && (
+          <Badge variant="info" className="shrink-0 text-xs">
+            EHR
+          </Badge>
+        )}
+      </div>
+
+      {type === "text" && (
+        <Textarea
+          id={`q-${id}`}
+          value={typeof value === "string" ? value : ""}
+          onChange={(e) => handleChange(e.target.value)}
+          placeholder="Enter response..."
+          rows={2}
+        />
+      )}
+
+      {type === "number" && (
+        <Input
+          id={`q-${id}`}
+          type="number"
+          value={typeof value === "number" ? String(value) : ""}
+          onChange={(e) => handleChange(e.target.value ? Number(e.target.value) : "")}
+          placeholder="Enter value..."
+        />
+      )}
+
+      {type === "boolean" && (
+        <div className="flex items-center gap-3">
+          <Checkbox
+            id={`q-${id}`}
+            checked={value === true}
+            onCheckedChange={(checked) => handleChange(checked === true)}
+          />
+          <label htmlFor={`q-${id}`} className="text-sm text-gray-700 dark:text-gray-300">
+            Yes
+          </label>
+        </div>
+      )}
+
+      {type === "select" && options && (
+        <RadioGroup
+          value={typeof value === "string" ? value : ""}
+          onValueChange={(v) => handleChange(v)}
+          aria-labelledby={`q-${id}`}
+        >
+          {options.map((option) => (
+            <div key={option} className="flex items-center gap-2">
+              <RadioGroupItem value={option} id={`q-${id}-${option}`} />
+              <label
+                htmlFor={`q-${id}-${option}`}
+                className="text-sm text-gray-700 dark:text-gray-300"
+              >
+                {option}
+              </label>
+            </div>
+          ))}
+        </RadioGroup>
+      )}
+
+      {type === "multi-select" && options && (
+        <div className="space-y-2" role="group" aria-labelledby={`q-${id}`}>
+          {options.map((option) => {
+            const selected = Array.isArray(value) ? value : [];
+            const isChecked = selected.includes(option);
+            return (
+              <div key={option} className="flex items-center gap-2">
+                <Checkbox
+                  id={`q-${id}-${option}`}
+                  checked={isChecked}
+                  onCheckedChange={(checked) => {
+                    const next = checked
+                      ? [...selected, option]
+                      : selected.filter((v: string) => v !== option);
+                    handleChange(next);
+                  }}
+                />
+                <label
+                  htmlFor={`q-${id}-${option}`}
+                  className="text-sm text-gray-700 dark:text-gray-300"
+                >
+                  {option}
+                </label>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

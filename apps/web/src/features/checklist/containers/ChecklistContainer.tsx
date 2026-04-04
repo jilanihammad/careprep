@@ -1,0 +1,134 @@
+"use client";
+
+import { useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/components/ui/button";
+import { useAutosave } from "@/hooks/use-autosave";
+import { ChecklistHeader } from "../components/ChecklistHeader";
+import { ChecklistSection } from "../components/ChecklistSection";
+import { EmergencyBanner } from "../components/EmergencyBanner";
+import { ReadinessStrip } from "../components/ReadinessStrip";
+import { useSession } from "../hooks/useSession";
+import { useSaveResponses } from "../hooks/useChecklist";
+import { useReadiness } from "../hooks/useReadiness";
+import { useChecklistStore } from "../stores/checklist.store";
+
+interface ChecklistContainerProps {
+  sessionId: string;
+}
+
+export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
+  const router = useRouter();
+  const { data: session, isLoading, error } = useSession(sessionId);
+  const saveResponses = useSaveResponses();
+  const store = useChecklistStore();
+  const readiness = useReadiness(store.sections, store.responses);
+
+  // Initialize store when session data loads
+  useEffect(() => {
+    if (session?.checklist && session.id !== store.sessionId) {
+      store.init(session.id, session.checklist.sections, session.responses?.answers ?? {});
+    }
+  }, [session, store]);
+
+  const handleSave = useCallback(async () => {
+    if (!store.sessionId || !store.dirty) return;
+    await saveResponses.mutateAsync({
+      sessionId: store.sessionId,
+      responses: store.responses,
+    });
+    store.markSaved();
+  }, [store, saveResponses]);
+
+  // Autosave every 2 seconds when dirty
+  useAutosave(store.responses, handleSave, 2000);
+
+  const handleResponseChange = useCallback(
+    (questionId: string, value: unknown) => {
+      store.setResponse(questionId, value);
+    },
+    [store],
+  );
+
+  if (error) throw error;
+
+  if (isLoading || !session) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  // Detect emergency: check for questions with critical-sounding text
+  const hasEmergency =
+    session.checklist?.sections.some((s) =>
+      s.questions.some((q) => /emergency|critical|urgent/i.test(q.text)),
+    ) ?? false;
+
+  return (
+    <ErrorBoundary>
+      <div className="space-y-6">
+        <ChecklistHeader
+          complaint={session.complaint}
+          patientName={`Patient ${session.patientId}`}
+          room="--"
+          mrn="--"
+          hasEmergency={hasEmergency}
+        />
+
+        <EmergencyBanner
+          visible={hasEmergency && !store.emergencyAcknowledged}
+          onAcknowledge={store.acknowledgeEmergency}
+        />
+
+        <ReadinessStrip
+          ready={readiness.ready}
+          score={readiness.score}
+          maxScore={readiness.maxScore}
+          missingRequired={readiness.missingRequired}
+        />
+
+        <div className="space-y-4">
+          {store.sections.map((section) => (
+            <ChecklistSection
+              key={section.id}
+              id={section.id}
+              title={section.title}
+              questions={section.questions.map((q) => ({
+                id: q.id,
+                text: q.text,
+                type: q.type as "text" | "number" | "boolean" | "select" | "multi-select",
+                required: q.required,
+                options: q.options,
+                ehrValue: q.ehrValue,
+                value: store.responses[q.id]?.value ?? q.answer ?? "",
+                onChange: handleResponseChange,
+              }))}
+            />
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700">
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {store.dirty
+              ? "Unsaved changes..."
+              : store.lastSavedAt
+                ? `Saved at ${new Date(store.lastSavedAt).toLocaleTimeString()}`
+                : ""}
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => router.push(`/sessions/${sessionId}/summary`)}
+            disabled={!readiness.ready}
+            className="min-h-[2.75rem]"
+          >
+            View Summary
+          </Button>
+        </div>
+      </div>
+    </ErrorBoundary>
+  );
+}
