@@ -3,6 +3,17 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,7 +33,6 @@ export default function LoginPage() {
     setLoading(false);
 
     if ("requiresMfa" in result) {
-      // Store MFA token in sessionStorage for the MFA page
       sessionStorage.setItem("mfaToken", result.mfaToken);
       router.push("/mfa");
       return;
@@ -37,66 +47,59 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-lg bg-white p-8 shadow"
-      >
-        <h1 className="text-2xl font-bold text-gray-900">Sign in to CarePrep</h1>
+    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-950">
+      <Card className="w-full max-w-sm">
+        <form onSubmit={handleSubmit}>
+          <CardHeader>
+            <CardTitle>Sign in to CarePrep</CardTitle>
+            <CardDescription>Enter your credentials to access the platform</CardDescription>
+          </CardHeader>
 
-        {error && <div className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+          <CardContent className="space-y-4">
+            {error && (
+              <Alert variant="error" onDismiss={() => setError("")}>
+                {error}
+              </Alert>
+            )}
 
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium text-gray-700">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 block w-full rounded border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
+            <Input
+              label="Email"
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+            />
 
-        <div>
-          <label htmlFor="password" className="block text-sm font-medium text-gray-700">
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block w-full rounded border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
+            <Input
+              label="Password"
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
 
-        <div>
-          <label htmlFor="facilityId" className="block text-sm font-medium text-gray-700">
-            Facility
-          </label>
-          <input
-            id="facilityId"
-            type="text"
-            required
-            value={facilityId}
-            onChange={(e) => setFacilityId(e.target.value)}
-            placeholder="Facility ID"
-            className="mt-1 block w-full rounded border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
+            <Input
+              label="Facility"
+              id="facilityId"
+              type="text"
+              required
+              value={facilityId}
+              onChange={(e) => setFacilityId(e.target.value)}
+              placeholder="Facility ID"
+            />
+          </CardContent>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
-      </form>
+          <CardFooter>
+            <Button type="submit" disabled={loading} className="w-full">
+              {loading ? "Signing in..." : "Sign in"}
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
     </main>
   );
 }
