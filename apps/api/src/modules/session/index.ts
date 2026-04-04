@@ -1,0 +1,62 @@
+import type { FastifyPluginAsync } from "fastify";
+import { prisma } from "@careprep/db";
+import { SessionRepository } from "./repositories/session.repository.js";
+import { SessionService } from "./services/session.service.js";
+import { ChecklistEngineService } from "./services/checklist-engine.service.js";
+import { EmergencyCheckService } from "./services/emergency-check.service.js";
+import { StateMachineService } from "./services/state-machine.service.js";
+import { AutoPopulateService } from "./services/auto-populate.service.js";
+import { ChecklistMergerService } from "./services/checklist-merger.service.js";
+import { SessionController } from "./session.controller.js";
+import { buildSessionRoutes } from "./session.routes.js";
+import { globalEventBus } from "../../events/event-bus.js";
+import type { buildAuthenticatePlugin } from "../../plugins/authenticate.js";
+
+/**
+ * Session module Fastify plugin.
+ * Wires DI (repository -> services -> controller) and registers routes.
+ *
+ * Injects llmService and questionBank decorations from the Fastify instance
+ * when available, enabling LLM-powered checklist generation.
+ */
+export function buildSessionModule(
+  authenticatePlugin: ReturnType<typeof buildAuthenticatePlugin>,
+): FastifyPluginAsync {
+  return async (app) => {
+    // --- DI Wiring (ONLY place services are instantiated) ---
+
+    // Repository
+    const sessionRepo = new SessionRepository(prisma);
+
+    // Sub-services for checklist pipeline
+    const emergencyCheck = new EmergencyCheckService();
+    const merger = new ChecklistMergerService();
+    const autoPopulate = new AutoPopulateService();
+    const stateMachine = new StateMachineService();
+
+    // Inject llmService from app decorations if available (decorated by llmModule)
+    const llmService = "llmService" in app ? app.llmService : undefined;
+
+    const checklistEngine = new ChecklistEngineService(
+      emergencyCheck,
+      merger,
+      autoPopulate,
+      null, // questionBank — wired when question-bank module decorates the app
+      llmService ?? null,
+    );
+
+    // Session service (depends on interfaces)
+    const sessionService = new SessionService(
+      sessionRepo,
+      stateMachine,
+      checklistEngine,
+      globalEventBus,
+    );
+
+    // Controller
+    const controller = new SessionController(sessionService);
+
+    // Routes
+    await app.register(buildSessionRoutes(controller, authenticatePlugin));
+  };
+}

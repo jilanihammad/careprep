@@ -16,6 +16,9 @@ import { llmRateLimit } from "./plugins/llm-rate-limit.js";
 import { ehrModule } from "./modules/ehr/index.js";
 import { questionBankModule } from "./modules/question-bank/index.js";
 import { llmModule } from "./modules/llm/index.js";
+import { buildReadinessModule } from "./modules/readiness/index.js";
+import { buildSummaryModule } from "./modules/summary/index.js";
+import { buildSessionModule } from "./modules/session/index.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -58,7 +61,7 @@ export function buildApp() {
   app.register(async (scope) => {
     await scope.register(phiRateLimit);
     await scope.register(buildPatientModule(authenticatePlugin), { prefix: "/api/v1" });
-    // scope.register(sessionModule, { prefix: '/api/v1/sessions' });
+    await scope.register(buildSessionModule(authenticatePlugin), { prefix: "/api/v1" });
   });
 
   // Question bank module
@@ -67,10 +70,18 @@ export function buildApp() {
   // LLM orchestration module
   app.register(llmModule);
 
-  // LLM generation rate limit — applies to generation routes (10/min/user)
+  // Readiness module — deterministic evaluation, no LLM
+  app.register(async (scope) => {
+    await scope.register(phiRateLimit);
+    await scope.register(buildReadinessModule(authenticatePlugin), { prefix: "/api/v1" });
+  });
+
+  // Summary module — LLM-powered generation with template fallback
   app.register(async (scope) => {
     await scope.register(llmRateLimit);
-    // scope.register(generationModule, { prefix: '/api/v1/generate' });
+    await scope.register(buildSummaryModule(authenticatePlugin, app.llmService), {
+      prefix: "/api/v1",
+    });
   });
 
   return app;

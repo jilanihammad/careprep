@@ -1,0 +1,236 @@
+import { NotFoundError, ValidationError } from "@careprep/shared";
+import type { Session } from "@careprep/db";
+import type {
+  ISessionService,
+  CreateSessionInput,
+  SelectComplaintInput,
+  UpdateResponseInput,
+} from "../interfaces/session-service.interface.js";
+import type { ISessionRepository } from "../interfaces/session-repository.interface.js";
+import type { IChecklistEngine } from "../interfaces/checklist-engine.interface.js";
+import type { StateMachineService } from "./state-machine.service.js";
+import type {
+  SessionOutput,
+  ChecklistData,
+  ResponsesData,
+  ChecklistQuestion,
+} from "../types/session.types.js";
+import { validateResponse } from "../validators/response-validator.js";
+
+interface EventEmitter {
+  emitDomainEvent(event: unknown): void;
+}
+
+/** Session lifecycle — CRUD, status transitions, checklist generation, response capture. */
+export class SessionService implements ISessionService {
+  constructor(
+    private readonly repo: ISessionRepository,
+    private readonly stateMachine: StateMachineService,
+    private readonly checklistEngine: IChecklistEngine,
+    private readonly eventBus: EventEmitter | null,
+  ) {}
+
+  async create(input: CreateSessionInput): Promise<SessionOutput> {
+    const existing = await this.repo.findByIdempotencyKey(input.idempotencyKey, input.facilityId);
+    if (existing) return this.toOutput(existing);
+
+    const session = await this.repo.create({
+      userId: input.userId,
+      patientId: input.patientId,
+      facilityId: input.facilityId,
+      complaintCategoryId: input.facilityId, // placeholder, updated on selectComplaint
+      chiefComplaintText: input.chiefComplaintText,
+      mode: input.mode,
+      priority: input.priority ?? "ROUTINE",
+      idempotencyKey: input.idempotencyKey,
+    });
+    this.emitAuditEvent("SESSION_CREATED", session);
+    return this.toOutput(session);
+  }
+
+  async getById(id: string, facilityId: string): Promise<SessionOutput> {
+    const session = await this.repo.findById(id, facilityId);
+    if (!session) throw new NotFoundError("Session", id);
+    return this.toOutput(session);
+  }
+
+  async selectComplaint(
+    id: string,
+    facilityId: string,
+    _input: SelectComplaintInput,
+  ): Promise<SessionOutput> {
+    const session = await this.requireSession(id, facilityId);
+    this.requireStatus(session, "IN_PROGRESS");
+    const updated = await this.repo.update(
+      id,
+      facilityId,
+      { status: "IN_PROGRESS" },
+      this.getVersion(session),
+    );
+    this.emitAuditEvent("SESSION_COMPLAINT_SELECTED", updated);
+    return this.toOutput(updated);
+  }
+
+  async generateChecklist(
+    id: string,
+    facilityId: string,
+    idempotencyKey: string,
+  ): Promise<SessionOutput> {
+    const session = await this.requireSession(id, facilityId);
+    this.requireStatus(session, "IN_PROGRESS");
+
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
+    if (meta.checklistIdempotencyKey === idempotencyKey && session.checklistJson) {
+      return this.toOutput(session);
+    }
+
+    const result = await this.checklistEngine.generate({
+      sessionId: id,
+      facilityId,
+      complaintCategory: session.chiefComplaintText,
+      chiefComplaintText: session.chiefComplaintText,
+      mode: session.mode,
+      priority: session.priority,
+      patientId: session.patientId,
+    });
+
+    const checklistData: ChecklistData = {
+      schema_version: 1,
+      sections: result.sections,
+      generatedAt: new Date().toISOString(),
+      source: result.source,
+    };
+
+    const updated = await this.repo.update(
+      id,
+      facilityId,
+      {
+        checklistJson: checklistData,
+        providerMetadata: {
+          ...meta,
+          checklistIdempotencyKey: idempotencyKey,
+          isEmergency: result.isEmergency,
+          emergencyProtocol: result.emergencyProtocol,
+        },
+      },
+      this.getVersion(session),
+    );
+    this.emitAuditEvent("SESSION_CHECKLIST_GENERATED", updated);
+    return this.toOutput(updated);
+  }
+
+  async updateResponse(
+    id: string,
+    facilityId: string,
+    input: UpdateResponseInput,
+  ): Promise<SessionOutput> {
+    const session = await this.requireSession(id, facilityId);
+    this.requireStatus(session, "IN_PROGRESS");
+
+    const checklist = session.checklistJson as ChecklistData | null;
+    if (!checklist) throw new ValidationError("No checklist generated yet");
+
+    const question = this.findQuestion(checklist, input.questionId);
+    if (!question) throw new ValidationError(`Question ${input.questionId} not found in checklist`);
+
+    const error = validateResponse(question, input.value, input.skipped);
+    if (error) throw new ValidationError(error);
+
+    const responses = (session.responsesJson as unknown as ResponsesData) ?? {
+      schema_version: 1,
+      answers: {},
+    };
+    responses.answers[input.questionId] = {
+      value: input.value,
+      answeredAt: new Date().toISOString(),
+      skipped: input.skipped,
+    };
+
+    const updated = await this.repo.update(
+      id,
+      facilityId,
+      { responsesJson: responses },
+      this.getVersion(session),
+    );
+    return this.toOutput(updated);
+  }
+
+  async updateStatus(id: string, facilityId: string, status: string): Promise<SessionOutput> {
+    const session = await this.requireSession(id, facilityId);
+    this.stateMachine.validateTransition(session.status, status);
+
+    const updateData: Record<string, unknown> = { status };
+    if (status === "COMPLETED") {
+      updateData.completedAt = new Date();
+      updateData.durationSeconds = Math.round((Date.now() - session.createdAt.getTime()) / 1000);
+    }
+
+    const updated = await this.repo.update(id, facilityId, updateData, this.getVersion(session));
+    this.emitAuditEvent(`SESSION_${status}`, updated);
+    return this.toOutput(updated);
+  }
+
+  private async requireSession(id: string, facilityId: string): Promise<Session> {
+    const session = await this.repo.findById(id, facilityId);
+    if (!session) throw new NotFoundError("Session", id);
+    return session;
+  }
+
+  private requireStatus(session: Session, expected: string): void {
+    if (session.status !== expected) {
+      throw new ValidationError(
+        `Session must be in ${expected} status, currently ${session.status}`,
+      );
+    }
+  }
+
+  private getVersion(session: Session): number {
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
+    return (meta.version as number) ?? 1;
+  }
+
+  private findQuestion(checklist: ChecklistData, questionId: string): ChecklistQuestion | null {
+    for (const section of checklist.sections) {
+      const found = section.questions.find((q) => q.id === questionId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  private toOutput(session: Session): SessionOutput {
+    const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
+    return {
+      id: session.id,
+      userId: session.userId,
+      patientId: session.patientId,
+      facilityId: session.facilityId,
+      complaintCategoryId: session.complaintCategoryId,
+      chiefComplaintText: session.chiefComplaintText,
+      mode: session.mode,
+      priority: session.priority,
+      status: session.status,
+      checklistJson: session.checklistJson as ChecklistData | null,
+      responsesJson: session.responsesJson as ResponsesData | null,
+      readinessJson: session.readinessJson,
+      summaryText: session.summaryText,
+      handoffText: session.handoffText,
+      version: (meta.version as number) ?? 1,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      completedAt: session.completedAt,
+    };
+  }
+
+  private emitAuditEvent(action: string, session: Session): void {
+    if (!this.eventBus) return;
+    this.eventBus.emitDomainEvent({
+      type: "PHI_ACCESS",
+      entityType: "Session",
+      entityId: session.id,
+      action,
+      userId: session.userId,
+      facilityId: session.facilityId,
+      timestamp: new Date(),
+    });
+  }
+}
