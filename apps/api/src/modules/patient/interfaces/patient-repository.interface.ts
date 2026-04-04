@@ -5,6 +5,8 @@ export interface FindManyOptions {
   cursor?: string;
   limit: number;
   includeDeleted?: boolean;
+  /** When true, include DISCHARGED patients. Default is to exclude them. */
+  includeAll?: boolean;
 }
 
 export interface SearchOptions {
@@ -12,6 +14,8 @@ export interface SearchOptions {
   query: string;
   cursor?: string;
   limit: number;
+  /** When true, include DISCHARGED patients. Default is to exclude them. */
+  includeAll?: boolean;
 }
 
 export interface IPatientRepository {

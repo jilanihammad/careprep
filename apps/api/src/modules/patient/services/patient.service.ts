@@ -1,17 +1,48 @@
-import { NotFoundError } from "@careprep/shared";
+import { NotFoundError, ValidationError } from "@careprep/shared";
 import type { IPatientService } from "../interfaces/patient-service.interface.js";
 import type {
   CreatePatientInput,
   UpdatePatientInput,
   ListPatientsInput,
   SearchPatientsInput,
+  BulkCreateInput,
+  GetContextInput,
 } from "../interfaces/patient-service.interface.js";
 import type { IPatientRepository } from "../interfaces/patient-repository.interface.js";
-import type { PatientOutput, SearchResult } from "../types/patient.types.js";
+import type {
+  PatientOutput,
+  PatientContext,
+  SearchResult,
+  BulkCreateResult,
+} from "../types/patient.types.js";
 import { toPatientOutput } from "../dtos/patient-output.dto.js";
+import { createPatientSchema } from "../dtos/create-patient.dto.js";
 
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 100;
+const DEFAULT_LIMIT_VALUE = 25;
+const MAX_LIMIT_VALUE = 100;
+
+const EHR_TIMEOUT_MS = 3_000;
+
+/**
+ * Sections relevant to each complaint category. Demographics and allergies
+ * are always returned regardless of category.
+ */
+const CATEGORY_SECTIONS: Record<
+  string,
+  readonly (keyof Omit<PatientContext, "demographics" | "status">)[]
+> = {
+  cardiac: ["medications", "vitals", "labs", "allergies"],
+  respiratory: ["medications", "vitals", "allergies"],
+  pain: ["medications", "allergies"],
+  gi: ["medications", "labs", "allergies"],
+  neuro: ["medications", "vitals", "labs", "allergies"],
+  default: ["medications", "vitals", "labs", "allergies"],
+};
+
+export interface PatientServiceOptions {
+  defaultLimit?: number;
+  maxLimit?: number;
+}
 
 /**
  * Patient CRUD and search orchestration.
@@ -19,9 +50,21 @@ const MAX_LIMIT = 100;
  * PHI encryption/decryption is handled transparently by the Prisma PHI
  * encryption extension — this service passes plaintext names/DOBs to the
  * repository and receives decrypted values back.
+ *
+ * DEFERRED (AC7): EHR sync — depends on EHR integration being wired into this module.
+ * DEFERRED (AC8): Redis distributed lock — depends on EHR integration being wired into this module.
  */
 export class PatientService implements IPatientService {
-  constructor(private readonly repo: IPatientRepository) {}
+  private readonly defaultLimit: number;
+  private readonly maxLimit: number;
+
+  constructor(
+    private readonly repo: IPatientRepository,
+    options?: PatientServiceOptions,
+  ) {
+    this.defaultLimit = options?.defaultLimit ?? DEFAULT_LIMIT_VALUE;
+    this.maxLimit = options?.maxLimit ?? MAX_LIMIT_VALUE;
+  }
 
   async getById(id: string, facilityId: string): Promise<PatientOutput> {
     const patient = await this.repo.findById(id, facilityId);
@@ -32,11 +75,12 @@ export class PatientService implements IPatientService {
   }
 
   async list(input: ListPatientsInput): Promise<SearchResult<PatientOutput>> {
-    const limit = clampLimit(input.limit);
+    const limit = this.clampLimit(input.limit);
     const { items, total } = await this.repo.findMany({
       facilityId: input.facilityId,
       cursor: input.cursor,
       limit: limit + 1, // fetch one extra to determine nextCursor
+      includeAll: input.includeAll,
     });
 
     const hasNext = items.length > limit;
@@ -52,12 +96,13 @@ export class PatientService implements IPatientService {
   }
 
   async search(input: SearchPatientsInput): Promise<SearchResult<PatientOutput>> {
-    const limit = clampLimit(input.limit);
+    const limit = this.clampLimit(input.limit);
     const { items, total } = await this.repo.search({
       facilityId: input.facilityId,
       query: input.query,
       cursor: input.cursor,
       limit: limit + 1,
+      includeAll: input.includeAll,
     });
 
     const hasNext = items.length > limit;
@@ -83,6 +128,44 @@ export class PatientService implements IPatientService {
     return toPatientOutput(patient);
   }
 
+  async bulkCreate(input: BulkCreateInput): Promise<BulkCreateResult> {
+    const MAX_BULK = 50;
+    if (input.patients.length > MAX_BULK) {
+      throw new ValidationError(`Bulk create limited to ${MAX_BULK} patients`, {});
+    }
+
+    const created: PatientOutput[] = [];
+    const errors: Array<{ index: number; message: string }> = [];
+
+    for (let i = 0; i < input.patients.length; i++) {
+      const raw = input.patients[i];
+      const parsed = createPatientSchema.safeParse({
+        ...raw,
+        facilityId: input.facilityId,
+      });
+
+      if (!parsed.success) {
+        errors.push({ index: i, message: parsed.error.issues.map((e) => e.message).join("; ") });
+        continue;
+      }
+
+      try {
+        const patient = await this.repo.create({
+          facilityId: input.facilityId,
+          mrn: parsed.data.mrn,
+          nameEncrypted: parsed.data.name,
+          dobEncrypted: parsed.data.dob,
+          roomNumber: parsed.data.roomNumber,
+        });
+        created.push(toPatientOutput(patient));
+      } catch (err) {
+        errors.push({ index: i, message: err instanceof Error ? err.message : "Unknown error" });
+      }
+    }
+
+    return { created, errors };
+  }
+
   async update(id: string, facilityId: string, input: UpdatePatientInput): Promise<PatientOutput> {
     // Verify existence first
     await this.getById(id, facilityId);
@@ -102,23 +185,41 @@ export class PatientService implements IPatientService {
     await this.repo.softDelete(id, facilityId);
   }
 
-  async getContext(id: string, facilityId: string): ReturnType<IPatientService["getContext"]> {
+  async getContext(
+    id: string,
+    facilityId: string,
+    options?: GetContextInput,
+  ): Promise<PatientContext> {
     const demographics = await this.getById(id, facilityId);
-    const placeholder = buildEhrPlaceholder();
+
+    const category = options?.complaintCategory ?? "default";
+    const sections = CATEGORY_SECTIONS[category] ?? CATEGORY_SECTIONS["default"]!;
+
+    // Wrap EHR calls in a 3s timeout. Currently returns placeholders but the
+    // timeout will apply once real EHR adapters are wired in.
+    const ehrCall = buildEhrSections(sections);
+    const ehrResult = await Promise.race([
+      ehrCall,
+      timeoutAfter<Partial<Omit<PatientContext, "demographics" | "status">>>(EHR_TIMEOUT_MS),
+    ]);
+
+    const timedOut = ehrResult === null;
+    const resolved = ehrResult ?? {};
 
     return {
       demographics,
-      medications: placeholder,
-      vitals: placeholder,
-      labs: placeholder,
-      allergies: placeholder,
+      medications: resolved.medications ?? buildEhrPlaceholder(),
+      vitals: resolved.vitals ?? buildEhrPlaceholder(),
+      labs: resolved.labs ?? buildEhrPlaceholder(),
+      allergies: resolved.allergies ?? buildEhrPlaceholder(),
+      status: timedOut ? ("partial" as const) : ("complete" as const),
     };
   }
-}
 
-function clampLimit(limit?: number): number {
-  if (!limit || limit < 1) return DEFAULT_LIMIT;
-  return Math.min(limit, MAX_LIMIT);
+  private clampLimit(limit?: number): number {
+    if (!limit || limit < 1) return this.defaultLimit;
+    return Math.min(limit, this.maxLimit);
+  }
 }
 
 function buildEhrPlaceholder() {
@@ -128,4 +229,18 @@ function buildEhrPlaceholder() {
     items: [] as never[],
     lastRefreshed: null,
   };
+}
+
+async function buildEhrSections(
+  sections: readonly (keyof Omit<PatientContext, "demographics" | "status">)[],
+): Promise<Partial<Omit<PatientContext, "demographics" | "status">>> {
+  const result: Partial<Omit<PatientContext, "demographics" | "status">> = {};
+  for (const section of sections) {
+    result[section] = buildEhrPlaceholder();
+  }
+  return result;
+}
+
+function timeoutAfter<T>(ms: number): Promise<T | null> {
+  return new Promise((resolve) => setTimeout(() => resolve(null), ms));
 }

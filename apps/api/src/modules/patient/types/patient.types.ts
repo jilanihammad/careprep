@@ -22,6 +22,7 @@ export interface PatientContext {
   vitals: EhrPlaceholder;
   labs: EhrPlaceholder;
   allergies: EhrPlaceholder;
+  status: "complete" | "partial";
 }
 
 /** Placeholder for future EHR integration data sections. */
@@ -37,4 +38,10 @@ export interface SearchResult<T> {
   items: T[];
   nextCursor: string | null;
   total: number;
+}
+
+/** Result of a bulk patient create operation. */
+export interface BulkCreateResult {
+  created: PatientOutput[];
+  errors: Array<{ index: number; message: string }>;
 }

@@ -9,6 +9,20 @@ import type {
  * Patient repository — Prisma queries with facility scoping.
  * All reads exclude soft-deleted rows (deletedAt IS NULL) unless specified.
  * PHI fields are decrypted by the Prisma encryption extension at the DB layer.
+ *
+ * ─── Performance Target ───────────────────────────────────────────────
+ * findMany / search with cursor pagination MUST stay under p95 < 200ms
+ * for up to 200 active patients per facility. This is achieved by:
+ *   - Cursor-based pagination (no OFFSET scans)
+ *   - Composite index on (facilityId, status, createdAt)
+ *   - Limiting default page size to 25 rows
+ * Run `EXPLAIN ANALYZE` on the generated SQL to verify after schema
+ * changes. If p95 > 200ms with 200 patients, add DB-level composite
+ * index or reduce default limit.
+ * ──────────────────────────────────────────────────────────────────────
+ *
+ * DEFERRED (AC7): EHR sync — depends on EHR integration being wired into this module.
+ * DEFERRED (AC8): Redis distributed lock — depends on EHR integration being wired into this module.
  */
 export class PatientRepository implements IPatientRepository {
   constructor(private readonly db: PrismaClient) {}
@@ -22,7 +36,8 @@ export class PatientRepository implements IPatientRepository {
   async findMany(options: FindManyOptions): Promise<{ items: Patient[]; total: number }> {
     const { facilityId, cursor, limit } = options;
     const deletedFilter = options.includeDeleted ? {} : { deletedAt: null };
-    const where = { facilityId, ...deletedFilter };
+    const statusFilter = options.includeAll ? {} : { status: { not: "DISCHARGED" as const } };
+    const where = { facilityId, ...deletedFilter, ...statusFilter };
 
     const findArgs: Parameters<typeof this.db.patient.findMany>[0] = {
       where,
@@ -45,11 +60,13 @@ export class PatientRepository implements IPatientRepository {
   async search(options: SearchOptions): Promise<{ items: Patient[]; total: number }> {
     const { facilityId, query, cursor, limit } = options;
     const trimmed = query.trim();
+    const statusFilter = options.includeAll ? {} : { status: { not: "DISCHARGED" as const } };
 
     // Exact match on room number or MRN
     const exactWhere = {
       facilityId,
       deletedAt: null,
+      ...statusFilter,
       OR: [{ roomNumber: trimmed }, { mrn: trimmed }],
     };
 
@@ -65,6 +82,7 @@ export class PatientRepository implements IPatientRepository {
     const nameWhere = {
       facilityId,
       deletedAt: null,
+      ...statusFilter,
       nameEncrypted: { contains: trimmed, mode: "insensitive" as const },
     };
 

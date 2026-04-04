@@ -10,6 +10,7 @@ import { UserRole } from "@careprep/db";
  *   GET  /facilities/:facilityId/patients          — list with cursor pagination
  *   GET  /facilities/:facilityId/patients/search    — fuzzy name / exact room+MRN
  *   POST /facilities/:facilityId/patients           — create
+ *   POST /facilities/:facilityId/patients/bulk      — bulk create (max 50)
  *
  * Patient-scoped (facilityId from JWT fid):
  *   GET    /patients/:id          — get by id
@@ -47,6 +48,10 @@ export function buildPatientRoutes(
 
     app.post("/facilities/:facilityId/patients", { preHandler: adminOnly }, (req, reply) =>
       controller.create(req, reply),
+    );
+
+    app.post("/facilities/:facilityId/patients/bulk", { preHandler: adminOnly }, (req, reply) =>
+      controller.bulkCreate(req, reply),
     );
 
     // --- Patient-scoped routes ---

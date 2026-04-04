@@ -1,4 +1,5 @@
 import type { IPatientService } from "../interfaces/patient-service.interface.js";
+import type { GetContextInput } from "../interfaces/patient-service.interface.js";
 import type { PatientContext } from "../types/patient.types.js";
 
 /**
@@ -8,11 +9,18 @@ import type { PatientContext } from "../types/patient.types.js";
  * demographics + EHR placeholder sections. When EHR integrations are
  * wired (FHIR adapter bead), this service will merge real data from
  * medication, vitals, labs, and allergy sources with freshness metadata.
+ *
+ * Supports optional complaintCategory to filter returned EHR sections
+ * by relevance. Demographics and allergies are always included.
  */
 export class PatientContextService {
   constructor(private readonly patientService: IPatientService) {}
 
-  async assemble(patientId: string, facilityId: string): Promise<PatientContext> {
-    return this.patientService.getContext(patientId, facilityId);
+  async assemble(
+    patientId: string,
+    facilityId: string,
+    options?: GetContextInput,
+  ): Promise<PatientContext> {
+    return this.patientService.getContext(patientId, facilityId, options);
   }
 }

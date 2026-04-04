@@ -7,6 +7,7 @@ import { PatientStatus } from "@careprep/db";
 import { createPatientSchema } from "../dtos/create-patient.dto.js";
 import { updatePatientSchema } from "../dtos/update-patient.dto.js";
 import { patientSearchSchema } from "../dtos/patient-search.dto.js";
+import { bulkCreateSchema } from "../dtos/bulk-create-patient.dto.js";
 import { toPatientOutput } from "../dtos/patient-output.dto.js";
 
 // ============================
@@ -111,6 +112,7 @@ describe("PatientService", () => {
       query: "Jane",
       cursor: undefined,
       limit: 21, // limit + 1 for cursor detection
+      includeAll: undefined,
     });
     expect(result.items).toHaveLength(2);
     expect(result.total).toBe(2);
@@ -150,6 +152,125 @@ describe("PatientService", () => {
     });
     expect(result.name).toBe("Jane Smith");
     expect(result.roomNumber).toBe("305B");
+  });
+
+  it("uses configurable default limit", async () => {
+    const customRepo = buildMockRepo();
+    vi.mocked(customRepo.findMany).mockResolvedValue({ items: [], total: 0 });
+    const customService = new PatientService(customRepo, { defaultLimit: 10, maxLimit: 50 });
+
+    await customService.list({ facilityId: "fac-001" });
+
+    expect(customRepo.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 11 }), // 10 + 1 for cursor detection
+    );
+  });
+
+  it("uses configurable max limit", async () => {
+    const customRepo = buildMockRepo();
+    vi.mocked(customRepo.findMany).mockResolvedValue({ items: [], total: 0 });
+    const customService = new PatientService(customRepo, { maxLimit: 30 });
+
+    await customService.list({ facilityId: "fac-001", limit: 50 });
+
+    expect(customRepo.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 31 }), // clamped to 30 + 1
+    );
+  });
+});
+
+// ============================
+// Bulk Create
+// ============================
+describe("Bulk Create", () => {
+  let service: PatientService;
+  let repo: IPatientRepository;
+
+  beforeEach(() => {
+    repo = buildMockRepo();
+    service = new PatientService(repo);
+  });
+
+  it("bulk creates patients and returns results", async () => {
+    vi.mocked(repo.create)
+      .mockResolvedValueOnce(makePatient({ id: "p1" }))
+      .mockResolvedValueOnce(makePatient({ id: "p2" }));
+
+    const result = await service.bulkCreate({
+      facilityId: "a0000000-0000-0000-0000-000000000001",
+      patients: [
+        { mrn: "M1", name: "Alice", dob: "1990-01-01" },
+        { mrn: "M2", name: "Bob", dob: "1991-02-02" },
+      ],
+    });
+
+    expect(result.created).toHaveLength(2);
+    expect(result.errors).toHaveLength(0);
+  });
+
+  it("rejects bulk create over 50 patients", async () => {
+    const patients = Array.from({ length: 51 }, (_, i) => ({
+      mrn: `M${i}`,
+      name: `Patient ${i}`,
+      dob: "1990-01-01",
+    }));
+
+    await expect(
+      service.bulkCreate({ facilityId: "a0000000-0000-0000-0000-000000000001", patients }),
+    ).rejects.toThrow("Bulk create limited to 50 patients");
+  });
+
+  it("collects validation errors per item", async () => {
+    vi.mocked(repo.create).mockResolvedValueOnce(makePatient({ id: "p1" }));
+
+    const result = await service.bulkCreate({
+      facilityId: "a0000000-0000-0000-0000-000000000001",
+      patients: [
+        { mrn: "M1", name: "Alice", dob: "1990-01-01" },
+        { mrn: "", name: "Bob", dob: "1991-02-02" }, // invalid: empty MRN
+      ],
+    });
+
+    expect(result.created).toHaveLength(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]!.index).toBe(1);
+  });
+});
+
+// ============================
+// Exclude DISCHARGED
+// ============================
+describe("DISCHARGED exclusion", () => {
+  let service: PatientService;
+  let repo: IPatientRepository;
+
+  beforeEach(() => {
+    repo = buildMockRepo();
+    service = new PatientService(repo);
+  });
+
+  it("list passes includeAll=undefined by default", async () => {
+    vi.mocked(repo.findMany).mockResolvedValue({ items: [], total: 0 });
+
+    await service.list({ facilityId: "fac-001" });
+
+    expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({ includeAll: undefined }));
+  });
+
+  it("list passes includeAll=true when set", async () => {
+    vi.mocked(repo.findMany).mockResolvedValue({ items: [], total: 0 });
+
+    await service.list({ facilityId: "fac-001", includeAll: true });
+
+    expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({ includeAll: true }));
+  });
+
+  it("search passes includeAll=undefined by default", async () => {
+    vi.mocked(repo.search).mockResolvedValue({ items: [], total: 0 });
+
+    await service.search({ facilityId: "fac-001", query: "test" });
+
+    expect(repo.search).toHaveBeenCalledWith(expect.objectContaining({ includeAll: undefined }));
   });
 });
 
@@ -218,7 +339,7 @@ describe("Cursor Pagination", () => {
     const items = [makePatient({ id: "p1" })];
     vi.mocked(repo.findMany).mockResolvedValue({ items, total: 1 });
 
-    const result = await service.list({ facilityId: "fac-001", limit: 20 });
+    const result = await service.list({ facilityId: "fac-001", limit: 25 });
 
     expect(result.items).toHaveLength(1);
     expect(result.nextCursor).toBeNull();
@@ -254,6 +375,34 @@ describe("PatientContextService", () => {
     expect(ctx.allergies.status).toBe("not_connected");
     expect(ctx.medications.items).toEqual([]);
     expect(ctx.vitals.lastRefreshed).toBeNull();
+    expect(ctx.status).toBe("complete");
+  });
+
+  it("passes complaintCategory through to getContext", async () => {
+    const repo = buildMockRepo();
+    vi.mocked(repo.findById).mockResolvedValue(makePatient());
+    const patientService = new PatientService(repo);
+    const contextService = new PatientContextService(patientService);
+
+    const ctx = await contextService.assemble("pat-001", "fac-001", {
+      complaintCategory: "pain",
+    });
+
+    // Pain category returns medications and allergies; vitals/labs are placeholders
+    expect(ctx.demographics.id).toBe("pat-001");
+    expect(ctx.medications.status).toBe("not_connected");
+    expect(ctx.allergies.status).toBe("not_connected");
+    expect(ctx.status).toBe("complete");
+  });
+
+  it("returns status complete when EHR resolves in time", async () => {
+    const repo = buildMockRepo();
+    vi.mocked(repo.findById).mockResolvedValue(makePatient());
+    const patientService = new PatientService(repo);
+
+    const ctx = await patientService.getContext("pat-001", "fac-001");
+
+    expect(ctx.status).toBe("complete");
   });
 });
 
@@ -323,12 +472,36 @@ describe("DTO Schemas", () => {
       expect(result.success).toBe(false);
     });
 
-    it("applies default limit", () => {
+    it("applies default limit of 25", () => {
       const result = patientSearchSchema.safeParse({ query: "test" });
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.limit).toBe(20);
+        expect(result.data.limit).toBe(25);
       }
+    });
+  });
+
+  describe("bulkCreateSchema", () => {
+    it("accepts valid bulk input", () => {
+      const result = bulkCreateSchema.safeParse({
+        patients: [{ name: "Jane", mrn: "M1", dob: "1990-01-01" }],
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it("rejects empty patients array", () => {
+      const result = bulkCreateSchema.safeParse({ patients: [] });
+      expect(result.success).toBe(false);
+    });
+
+    it("rejects more than 50 patients", () => {
+      const patients = Array.from({ length: 51 }, (_, i) => ({
+        name: `P${i}`,
+        mrn: `M${i}`,
+        dob: "1990-01-01",
+      }));
+      const result = bulkCreateSchema.safeParse({ patients });
+      expect(result.success).toBe(false);
     });
   });
 });

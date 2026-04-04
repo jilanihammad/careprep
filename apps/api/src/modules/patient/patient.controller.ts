@@ -4,10 +4,12 @@ import type { IPatientService } from "./interfaces/patient-service.interface.js"
 import { createPatientSchema } from "./dtos/create-patient.dto.js";
 import { updatePatientSchema } from "./dtos/update-patient.dto.js";
 import { patientSearchSchema } from "./dtos/patient-search.dto.js";
+import { bulkCreateSchema } from "./dtos/bulk-create-patient.dto.js";
 
 type FacilityParams = { facilityId: string };
 type PatientParams = { id: string };
-type CursorQuery = { cursor?: string; limit?: string };
+type CursorQuery = { cursor?: string; limit?: string; includeAll?: string };
+type ContextQuery = { complaintCategory?: string };
 
 export class PatientController {
   constructor(private readonly patientService: IPatientService) {}
@@ -19,8 +21,14 @@ export class PatientController {
 
     const q = request.query as CursorQuery;
     const limit = q.limit ? parseInt(q.limit, 10) : undefined;
+    const includeAll = q.includeAll === "true";
 
-    const result = await this.patientService.list({ facilityId, cursor: q.cursor, limit });
+    const result = await this.patientService.list({
+      facilityId,
+      cursor: q.cursor,
+      limit,
+      includeAll,
+    });
     await reply.send(result);
   }
 
@@ -37,8 +45,11 @@ export class PatientController {
   async getContext(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as PatientParams;
     const facilityId = request.user.fid;
+    const q = request.query as ContextQuery;
 
-    const context = await this.patientService.getContext(id, facilityId);
+    const context = await this.patientService.getContext(id, facilityId, {
+      complaintCategory: q.complaintCategory,
+    });
     await reply.send({ data: context });
   }
 
@@ -76,6 +87,23 @@ export class PatientController {
 
     const patient = await this.patientService.create(parsed.data);
     await reply.status(201).send({ data: patient });
+  }
+
+  /** POST /facilities/:facilityId/patients/bulk */
+  async bulkCreate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { facilityId } = request.params as FacilityParams;
+    assertFacilityAccess(request, facilityId);
+
+    const parsed = bulkCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new ValidationError("Invalid bulk create data", parsed.error.flatten());
+    }
+
+    const result = await this.patientService.bulkCreate({
+      facilityId,
+      patients: parsed.data.patients,
+    });
+    await reply.status(201).send({ data: result });
   }
 
   /** PATCH /patients/:id */

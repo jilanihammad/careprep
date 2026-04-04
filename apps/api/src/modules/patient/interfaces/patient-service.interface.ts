@@ -1,4 +1,9 @@
-import type { PatientOutput, PatientContext, SearchResult } from "../types/patient.types.js";
+import type {
+  PatientOutput,
+  PatientContext,
+  SearchResult,
+  BulkCreateResult,
+} from "../types/patient.types.js";
 
 export interface CreatePatientInput {
   facilityId: string;
@@ -18,6 +23,8 @@ export interface ListPatientsInput {
   facilityId: string;
   cursor?: string;
   limit?: number;
+  /** When true, include DISCHARGED patients in results. */
+  includeAll?: boolean;
 }
 
 export interface SearchPatientsInput {
@@ -25,6 +32,22 @@ export interface SearchPatientsInput {
   query: string;
   cursor?: string;
   limit?: number;
+  /** When true, include DISCHARGED patients in results. */
+  includeAll?: boolean;
+}
+
+export interface BulkCreateInput {
+  facilityId: string;
+  patients: Array<{
+    mrn: string;
+    name: string;
+    dob: string;
+    roomNumber?: string;
+  }>;
+}
+
+export interface GetContextInput {
+  complaintCategory?: string;
 }
 
 export interface IPatientService {
@@ -32,7 +55,8 @@ export interface IPatientService {
   list(input: ListPatientsInput): Promise<SearchResult<PatientOutput>>;
   search(input: SearchPatientsInput): Promise<SearchResult<PatientOutput>>;
   create(input: CreatePatientInput): Promise<PatientOutput>;
+  bulkCreate(input: BulkCreateInput): Promise<BulkCreateResult>;
   update(id: string, facilityId: string, input: UpdatePatientInput): Promise<PatientOutput>;
   softDelete(id: string, facilityId: string): Promise<void>;
-  getContext(id: string, facilityId: string): Promise<PatientContext>;
+  getContext(id: string, facilityId: string, options?: GetContextInput): Promise<PatientContext>;
 }
