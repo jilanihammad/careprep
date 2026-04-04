@@ -1,0 +1,18 @@
+{
+  "name": "@careprep/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "dependencies": {
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@careprep/config": "workspace:*",
+    "typescript": "^5.8.0"
+  }
+}

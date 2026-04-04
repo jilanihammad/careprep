@@ -1,0 +1,13 @@
+{
+  "name": "@careprep/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@careprep/config": "workspace:*",
+    "typescript": "^5.8.0"
+  }
+}

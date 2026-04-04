@@ -1,0 +1,22 @@
+{
+  "name": "@careprep/config",
+  "private": true,
+  "version": "0.0.0",
+  "exports": {
+    "./eslint": "./eslint.config.mjs",
+    "./typescript": "./tsconfig.base.json",
+    "./prettier": "./prettier.config.mjs",
+    "./vitest": "./vitest.config.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "eslint": "^9.22.0",
+    "eslint-plugin-jsx-a11y": "^6.10.0",
+    "eslint-plugin-react": "^7.37.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "prettier": "^3.5.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.28.0",
+    "vitest": "^3.1.0"
+  }
+}

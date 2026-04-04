@@ -1,0 +1,28 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["NODE_ENV", "DATABASE_URL", "REDIS_URL"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build", "@careprep/db#generate"],
+      "outputs": ["dist/**", ".next/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {},
+    "typecheck": {
+      "dependsOn": ["@careprep/db#generate"]
+    },
+    "test": {
+      "dependsOn": ["@careprep/db#generate"],
+      "env": ["DATABASE_URL", "REDIS_URL"]
+    },
+    "@careprep/db#generate": {
+      "cache": false
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}
