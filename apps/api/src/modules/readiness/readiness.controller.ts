@@ -16,7 +16,7 @@ export class ReadinessController {
   async evaluate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
     const result = await this.readinessService.evaluate(id);
-    await reply.send({ data: result });
+    await reply.send(result);
   }
 
   /** POST /sessions/:id/readiness/override */
@@ -33,6 +33,6 @@ export class ReadinessController {
       userName: request.user.sub, // Name resolved from JWT sub
       reason: body.reason.trim(),
     });
-    await reply.send({ data: result });
+    await reply.send(result);
   }
 }

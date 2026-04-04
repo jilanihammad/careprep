@@ -32,45 +32,52 @@ async function main() {
   });
 
   // 2. Users (one per role)
+  // Password: CarePrep2026! (bcrypt 12 rounds) — synthetic dev only
+  const passwordHash = "$2b$12$xuK6azFYWbRSnGt8j/6/v.TbF/ZPzMqLganOClmONYpWQRLtOVE2u";
+
   const users = await Promise.all([
     prisma.user.upsert({
       where: { email: "nurse@demo.careprep.dev" },
-      update: {},
+      update: { passwordHash },
       create: {
         id: "00000000-0000-4000-a000-000000000010",
         email: "nurse@demo.careprep.dev",
         name: "Dana Reeves",
         role: "NURSE",
+        passwordHash,
       },
     }),
     prisma.user.upsert({
       where: { email: "charge@demo.careprep.dev" },
-      update: {},
+      update: { passwordHash },
       create: {
         id: "00000000-0000-4000-a000-000000000011",
         email: "charge@demo.careprep.dev",
         name: "Marcus Chen",
         role: "CHARGE_NURSE",
+        passwordHash,
       },
     }),
     prisma.user.upsert({
       where: { email: "admin@demo.careprep.dev" },
-      update: {},
+      update: { passwordHash },
       create: {
         id: "00000000-0000-4000-a000-000000000012",
         email: "admin@demo.careprep.dev",
         name: "Priya Sharma",
         role: "FACILITY_ADMIN",
+        passwordHash,
       },
     }),
     prisma.user.upsert({
       where: { email: "super@demo.careprep.dev" },
-      update: {},
+      update: { passwordHash },
       create: {
         id: "00000000-0000-4000-a000-000000000013",
         email: "super@demo.careprep.dev",
         name: "Jordan Park",
         role: "SUPER_ADMIN",
+        passwordHash,
       },
     }),
   ]);

@@ -8,6 +8,14 @@ import { updateResponseSchema } from "./dtos/update-response.dto.js";
 
 type SessionParams = { id: string };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertUuid(id: string, label: string): void {
+  if (!UUID_RE.test(id)) {
+    throw new ValidationError(`Invalid ${label} format — expected UUID`);
+  }
+}
+
 export class SessionController {
   constructor(private readonly sessionService: ISessionService) {}
 
@@ -28,21 +36,23 @@ export class SessionController {
       idempotencyKey: parsed.data.idempotencyKey,
     });
 
-    await reply.status(201).send({ data: session });
+    await reply.status(201).send(session);
   }
 
   /** GET /sessions/:id */
   async getById(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
     const facilityId = request.user.fid;
 
     const session = await this.sessionService.getById(id, facilityId);
-    await reply.send({ data: session });
+    await reply.send(session);
   }
 
   /** PATCH /sessions/:id */
   async updateStatus(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
     const facilityId = request.user.fid;
     const body = request.body as { status?: string };
 
@@ -51,12 +61,13 @@ export class SessionController {
     }
 
     const session = await this.sessionService.updateStatus(id, facilityId, body.status);
-    await reply.send({ data: session });
+    await reply.send(session);
   }
 
   /** POST /sessions/:id/select-complaint */
   async selectComplaint(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
     const facilityId = request.user.fid;
 
     const parsed = selectComplaintSchema.safeParse(request.body);
@@ -65,12 +76,13 @@ export class SessionController {
     }
 
     const session = await this.sessionService.selectComplaint(id, facilityId, parsed.data);
-    await reply.send({ data: session });
+    await reply.send(session);
   }
 
   /** POST /sessions/:id/generate-checklist */
   async generateChecklist(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
     const facilityId = request.user.fid;
 
     const parsed = generateChecklistSchema.safeParse(request.body);
@@ -83,12 +95,13 @@ export class SessionController {
       facilityId,
       parsed.data.idempotencyKey,
     );
-    await reply.send({ data: session });
+    await reply.send(session);
   }
 
   /** POST /sessions/:id/responses */
   async updateResponse(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
     const facilityId = request.user.fid;
 
     const parsed = updateResponseSchema.safeParse(request.body);
@@ -101,6 +114,6 @@ export class SessionController {
       value: parsed.data.value,
       skipped: parsed.data.skipped,
     });
-    await reply.send({ data: session });
+    await reply.send(session);
   }
 }

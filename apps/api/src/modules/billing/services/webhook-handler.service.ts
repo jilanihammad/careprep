@@ -66,10 +66,17 @@ export type BillingEventCallback = (event: {
   details: Record<string, unknown>;
 }) => void;
 
+/** Minimal structured logger interface — satisfied by Fastify's pino logger. */
+export interface IBillingLogger {
+  info(obj: Record<string, unknown>, msg: string): void;
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
 /**
  * Idempotent webhook event processor.
  * Each Stripe event ID is checked before processing — duplicates are skipped.
  * Handles subscription lifecycle, payment events, and checkout completion.
+ * Emits structured log entries for every significant event.
  */
 export class WebhookHandlerService {
   private readonly listeners: BillingEventCallback[] = [];
@@ -77,6 +84,7 @@ export class WebhookHandlerService {
   constructor(
     private readonly repo: IBillingRepository,
     private readonly webhookSecret: string,
+    private readonly logger?: IBillingLogger,
   ) {}
 
   /** Register a listener for downstream billing events (e.g., failed payment banner). */
@@ -94,6 +102,10 @@ export class WebhookHandlerService {
     // Idempotency check — skip if already processed
     const alreadyProcessed = await this.repo.hasProcessedEvent(event.id);
     if (alreadyProcessed) {
+      this.logger?.info(
+        { event: "webhook.duplicate", stripeEventId: event.id, eventType: event.type },
+        "Duplicate webhook skipped",
+      );
       return false;
     }
 
@@ -107,6 +119,10 @@ export class WebhookHandlerService {
       payload: event.data.object,
     });
 
+    this.logger?.info(
+      { event: "webhook.processed", stripeEventId: event.id, eventType: event.type, facilityId },
+      "Webhook processed",
+    );
     return true;
   }
 
@@ -149,6 +165,11 @@ export class WebhookHandlerService {
       currentPeriodStart: new Date(sub.current_period_start * 1000),
       currentPeriodEnd: new Date(sub.current_period_end * 1000),
     });
+
+    this.logger?.info(
+      { event: "subscription.changed", facilityId, tier, status: sub.status },
+      "Subscription updated",
+    );
 
     return facilityId;
   }

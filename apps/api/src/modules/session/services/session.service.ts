@@ -28,17 +28,23 @@ export class SessionService implements ISessionService {
     private readonly stateMachine: StateMachineService,
     private readonly checklistEngine: IChecklistEngine,
     private readonly eventBus: EventEmitter | null,
+    private readonly defaultComplaintCategoryId?: string,
   ) {}
 
   async create(input: CreateSessionInput): Promise<SessionOutput> {
     const existing = await this.repo.findByIdempotencyKey(input.idempotencyKey, input.facilityId);
     if (existing) return this.toOutput(existing);
 
+    const categoryId = input.complaintCategoryId ?? this.defaultComplaintCategoryId;
+    if (!categoryId) {
+      throw new ValidationError("No complaint category available — seed data may be missing");
+    }
+
     const session = await this.repo.create({
       userId: input.userId,
       patientId: input.patientId,
       facilityId: input.facilityId,
-      complaintCategoryId: input.facilityId, // placeholder, updated on selectComplaint
+      complaintCategoryId: categoryId,
       chiefComplaintText: input.chiefComplaintText,
       mode: input.mode,
       priority: input.priority ?? "ROUTINE",
@@ -256,9 +262,9 @@ export class SessionService implements ISessionService {
       mode: session.mode,
       priority: session.priority,
       status: session.status,
-      checklistJson: session.checklistJson as ChecklistData | null,
-      responsesJson: session.responsesJson as ResponsesData | null,
-      readinessJson: session.readinessJson,
+      checklist: session.checklistJson as ChecklistData | null,
+      responses: session.responsesJson as ResponsesData | null,
+      readiness: session.readinessJson,
       summaryText: session.summaryText,
       handoffText: session.handoffText,
       version: (meta.version as number) ?? 1,

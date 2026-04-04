@@ -26,7 +26,7 @@ export class SummaryController {
       userId: request.user.sub,
       nurseRecommendation: parsed.data.nurseRecommendation,
     });
-    await reply.status(201).send({ data: result });
+    await reply.status(201).send(result);
   }
 
   /** GET /sessions/:id/summary?version=latest|all|{n} */
@@ -43,18 +43,18 @@ export class SummaryController {
         throw new ValidationError("version must be 'latest', 'all', or a positive integer");
       }
       const result = await this.summaryService.getByVersion(id, version);
-      await reply.send({ data: result });
+      await reply.send(result);
       return;
     }
 
     const result = await this.summaryService.getBySessionId(id);
-    await reply.send({ data: result });
+    await reply.send(result);
   }
 
   /** GET /sessions/:id/handoff */
   async getHandoff(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
     const result = await this.summaryService.getHandoff(id);
-    await reply.send({ data: result });
+    await reply.send(result);
   }
 }

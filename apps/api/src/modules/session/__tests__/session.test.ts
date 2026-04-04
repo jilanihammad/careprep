@@ -79,7 +79,7 @@ describe("SessionService", () => {
     stateMachine = new StateMachineService();
     eventBus = buildMockEventBus();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, eventBus);
+    service = new SessionService(repo, stateMachine, engine, eventBus, "cat-001");
   });
 
   it("creates a session and returns output", async () => {
@@ -198,7 +198,7 @@ describe("SessionService — status transitions", () => {
     repo = buildMockRepo();
     const stateMachine = new StateMachineService();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, null);
+    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
   });
 
   it("transitions IN_PROGRESS → READY", async () => {
@@ -519,13 +519,16 @@ describe("DTO Schemas", () => {
       expect(result.success).toBe(true);
     });
 
-    it("rejects missing chief complaint", () => {
+    it("defaults chiefComplaintText and mode when omitted", () => {
       const result = createSessionSchema.safeParse({
         patientId: "a0000000-0000-0000-0000-000000000001",
-        mode: "FULL",
         idempotencyKey: "abc-123",
       });
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.chiefComplaintText).toBe("General assessment");
+        expect(result.data.mode).toBe("RAPID");
+      }
     });
 
     it("rejects invalid patient ID", () => {

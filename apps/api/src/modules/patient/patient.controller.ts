@@ -6,6 +6,8 @@ import { updatePatientSchema } from "./dtos/update-patient.dto.js";
 import { patientSearchSchema } from "./dtos/patient-search.dto.js";
 import { bulkCreateSchema } from "./dtos/bulk-create-patient.dto.js";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type FacilityParams = { facilityId: string };
 type PatientParams = { id: string };
 type CursorQuery = { cursor?: string; limit?: string; includeAll?: string };
@@ -35,22 +37,28 @@ export class PatientController {
   /** GET /patients/:id */
   async getById(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as PatientParams;
+    if (!UUID_RE.test(id)) {
+      throw new ValidationError("Invalid patient ID format — expected UUID");
+    }
     const facilityId = request.user.fid;
 
     const patient = await this.patientService.getById(id, facilityId);
-    await reply.send({ data: patient });
+    await reply.send(patient);
   }
 
   /** GET /patients/:id/context */
   async getContext(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as PatientParams;
+    if (!UUID_RE.test(id)) {
+      throw new ValidationError("Invalid patient ID format — expected UUID");
+    }
     const facilityId = request.user.fid;
     const q = request.query as ContextQuery;
 
     const context = await this.patientService.getContext(id, facilityId, {
       complaintCategory: q.complaintCategory,
     });
-    await reply.send({ data: context });
+    await reply.send(context);
   }
 
   /** GET /facilities/:facilityId/patients/search */
@@ -86,7 +94,7 @@ export class PatientController {
     }
 
     const patient = await this.patientService.create(parsed.data);
-    await reply.status(201).send({ data: patient });
+    await reply.status(201).send(patient);
   }
 
   /** POST /facilities/:facilityId/patients/bulk */
@@ -103,12 +111,15 @@ export class PatientController {
       facilityId,
       patients: parsed.data.patients,
     });
-    await reply.status(201).send({ data: result });
+    await reply.status(201).send(result);
   }
 
   /** PATCH /patients/:id */
   async update(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as PatientParams;
+    if (!UUID_RE.test(id)) {
+      throw new ValidationError("Invalid patient ID format — expected UUID");
+    }
     const facilityId = request.user.fid;
 
     const parsed = updatePatientSchema.safeParse(request.body);
@@ -117,12 +128,15 @@ export class PatientController {
     }
 
     const patient = await this.patientService.update(id, facilityId, parsed.data);
-    await reply.send({ data: patient });
+    await reply.send(patient);
   }
 
   /** DELETE /patients/:id (soft-delete) */
   async remove(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as PatientParams;
+    if (!UUID_RE.test(id)) {
+      throw new ValidationError("Invalid patient ID format — expected UUID");
+    }
     const facilityId = request.user.fid;
 
     await this.patientService.softDelete(id, facilityId);

@@ -16,10 +16,18 @@ env:
   NODE_VERSION: "22"
 
 jobs:
+  migrate:
+    name: Run DB migrations (staging)
+    uses: ./.github/workflows/migrate.yml
+    with:
+      environment: staging
+    secrets: inherit
+
   build-and-deploy:
     name: Build → ECR → ECS (staging)
     runs-on: ubuntu-latest
     environment: staging
+    needs: [migrate]
 
     steps:
       - uses: actions/checkout@v4

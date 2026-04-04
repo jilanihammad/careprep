@@ -1,6 +1,10 @@
 import type { IBillingService } from "../interfaces/billing-service.interface.js";
 import type { IBillingRepository } from "../interfaces/billing-repository.interface.js";
-import type { CheckoutSessionResult, PortalSessionResult } from "../types/billing.types.js";
+import type {
+  CheckoutSessionResult,
+  PortalSessionResult,
+  SubscriptionRecord,
+} from "../types/billing.types.js";
 import { GRACE_PERIOD_DAYS, TIER_LEVEL } from "../types/billing.types.js";
 import type { SubscriptionTier } from "@careprep/db";
 import type { WebhookHandlerService } from "./webhook-handler.service.js";
@@ -95,6 +99,10 @@ export class BillingService implements IBillingService {
 
   async handleWebhook(rawBody: string, signature: string): Promise<boolean> {
     return this.webhookHandler.process(rawBody, signature);
+  }
+
+  async getSubscription(facilityId: string): Promise<SubscriptionRecord | null> {
+    return this.repo.findSubscriptionByFacilityId(facilityId);
   }
 }
 

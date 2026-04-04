@@ -8,6 +8,7 @@ export interface CreateSessionInput {
   mode: string;
   priority?: string;
   idempotencyKey: string;
+  complaintCategoryId?: string;
 }
 
 export interface SelectComplaintInput {

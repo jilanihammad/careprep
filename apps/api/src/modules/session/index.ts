@@ -28,6 +28,18 @@ export function buildSessionModule(
     // Repository
     const sessionRepo = new SessionRepository(prisma);
 
+    // Look up default complaint category ("OTHER") for session creation.
+    // Wrapped in try/catch so the module boots even if the DB isn't seeded yet.
+    let defaultComplaintCategoryId: string | undefined;
+    try {
+      const otherCategory = await prisma.complaintCategory.findFirst({
+        where: { code: "OTHER" },
+      });
+      defaultComplaintCategoryId = otherCategory?.id;
+    } catch {
+      app.log.warn("Could not look up default complaint category — DB may not be seeded");
+    }
+
     // Sub-services for checklist pipeline
     const emergencyCheck = new EmergencyCheckService();
     const merger = new ChecklistMergerService();
@@ -51,6 +63,7 @@ export function buildSessionModule(
       stateMachine,
       checklistEngine,
       globalEventBus,
+      defaultComplaintCategoryId,
     );
 
     // Controller

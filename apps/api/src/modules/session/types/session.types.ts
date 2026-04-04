@@ -11,9 +11,9 @@ export interface SessionOutput {
   mode: SessionMode;
   priority: SessionPriority;
   status: SessionStatus;
-  checklistJson: ChecklistData | null;
-  responsesJson: ResponsesData | null;
-  readinessJson: unknown | null;
+  checklist: ChecklistData | null;
+  responses: ResponsesData | null;
+  readiness: unknown | null;
   summaryText: string | null;
   handoffText: string | null;
   version: number;

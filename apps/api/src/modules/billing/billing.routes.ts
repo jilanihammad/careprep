@@ -39,6 +39,14 @@ export function buildBillingRoutes(
         },
         controller.portal.bind(controller),
       );
+
+      authenticated.get(
+        "/billing/subscription",
+        {
+          preHandler: authorize([UserRole.FACILITY_ADMIN, UserRole.SUPER_ADMIN]),
+        },
+        controller.getSubscription.bind(controller),
+      );
     });
 
     // Webhook route — NO authentication (Stripe signs the request)

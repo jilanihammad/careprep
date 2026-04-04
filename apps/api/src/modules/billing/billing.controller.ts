@@ -6,6 +6,7 @@ import { WebhookSignatureError } from "./services/webhook-handler.service.js";
 /**
  * Billing controller — thin layer mapping HTTP to service calls.
  * No business logic here — that lives in the service layer.
+ * Structured logging: checkout.initiated, webhook.received/processed/failed, subscription.queried.
  */
 export class BillingController {
   constructor(private readonly billingService: IBillingService) {}
@@ -22,6 +23,12 @@ export class BillingController {
     }
 
     const { facilityId, tier, successUrl, cancelUrl } = parsed.data;
+
+    request.log.info(
+      { event: "checkout.initiated", facilityId, tier },
+      "Checkout session initiated",
+    );
+
     const result = await this.billingService.createCheckoutSession(
       facilityId,
       tier,
@@ -52,6 +59,7 @@ export class BillingController {
   async webhook(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const signature = request.headers["stripe-signature"] as string | undefined;
     if (!signature) {
+      request.log.warn({ event: "webhook.received" }, "Webhook missing stripe-signature header");
       await reply.status(400).send({
         statusCode: 400,
         error: "Bad Request",
@@ -63,11 +71,21 @@ export class BillingController {
     // Webhook needs the raw body for signature verification
     const rawBody = (request as RawBodyRequest).rawBody ?? JSON.stringify(request.body);
 
+    request.log.info({ event: "webhook.received" }, "Stripe webhook received");
+
     try {
       const processed = await this.billingService.handleWebhook(rawBody, signature);
+      request.log.info(
+        { event: processed ? "webhook.processed" : "webhook.duplicate" },
+        "Stripe webhook handled",
+      );
       await reply.send({ received: true, processed });
     } catch (err) {
       if (err instanceof WebhookSignatureError) {
+        request.log.warn(
+          { event: "webhook.failed", reason: (err as Error).message },
+          "Webhook signature verification failed",
+        );
         await reply.status(400).send({
           statusCode: 400,
           error: "Bad Request",
@@ -77,6 +95,25 @@ export class BillingController {
       }
       throw err;
     }
+  }
+
+  async getSubscription(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const parsed = request.query as Record<string, unknown>;
+    const facilityId = parsed["facilityId"] as string | undefined;
+
+    if (!facilityId) {
+      await reply.status(400).send({
+        statusCode: 400,
+        error: "Bad Request",
+        message: "facilityId query parameter required",
+      });
+      return;
+    }
+
+    request.log.info({ event: "subscription.queried", facilityId }, "Subscription status queried");
+
+    const sub = await this.billingService.getSubscription(facilityId);
+    await reply.send({ data: sub });
   }
 }
 
