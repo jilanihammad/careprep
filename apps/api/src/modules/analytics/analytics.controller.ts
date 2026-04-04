@@ -54,9 +54,13 @@ export class AnalyticsController {
       nurseId: parsed.data.nurse_id,
     });
 
+    const fromStr = parsed.data.from.toISOString().slice(0, 10);
+    const toStr = parsed.data.to.toISOString().slice(0, 10);
+    const filename = `analytics-${fromStr}-to-${toStr}.csv`;
+
     await reply
       .header("Content-Type", "text/csv")
-      .header("Content-Disposition", "attachment; filename=analytics-export.csv")
+      .header("Content-Disposition", `attachment; filename=${filename}`)
       .send(csv);
   }
 }

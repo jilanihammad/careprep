@@ -1,8 +1,9 @@
 import type { TelemetryEvent } from "../types/analytics.types.js";
 import type { IAnalyticsRepository } from "../interfaces/analytics-repository.interface.js";
-
-const FLUSH_INTERVAL_MS = 5_000;
-const MAX_QUEUE_SIZE = 100;
+import {
+  TELEMETRY_FLUSH_INTERVAL_MS,
+  TELEMETRY_MAX_QUEUE_SIZE,
+} from "../config/analytics.config.js";
 
 /**
  * Async telemetry event writer.
@@ -30,7 +31,7 @@ export class TelemetryWriterService {
     if (this.timer) return;
     this.timer = setInterval(() => {
       void this.flush();
-    }, FLUSH_INTERVAL_MS);
+    }, TELEMETRY_FLUSH_INTERVAL_MS);
     // Prevent timer from holding the process open
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
       this.timer.unref();
@@ -49,7 +50,7 @@ export class TelemetryWriterService {
   /** Enqueue a telemetry event. Non-blocking. */
   enqueue(event: TelemetryEvent): void {
     this.queue.push(event);
-    if (this.queue.length >= MAX_QUEUE_SIZE) {
+    if (this.queue.length >= TELEMETRY_MAX_QUEUE_SIZE) {
       void this.flush();
     }
   }

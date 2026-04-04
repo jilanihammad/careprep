@@ -9,11 +9,7 @@ import type {
   TelemetryEvent,
   ShiftBoundary,
 } from "../types/analytics.types.js";
-
-const DEFAULT_SHIFT_BOUNDARY: ShiftBoundary = {
-  dayStart: "07:00",
-  nightStart: "19:00",
-};
+import { DEFAULT_SHIFT_BOUNDARY } from "../config/analytics.config.js";
 
 /**
  * Analytics repository — aggregation queries over Session table.
@@ -42,6 +38,9 @@ export class AnalyticsRepository implements IAnalyticsRepository {
     const buckets = new Map<string, SessionAggRow>();
 
     for (const s of sessions) {
+      // Apply shift filter if requested
+      if (!this.shiftFilter(s.createdAt, query.shift ?? "all")) continue;
+
       const key = this.periodKey(s.createdAt, query.granularity);
       const bucket = buckets.get(key) ?? {
         period: key,
