@@ -15,10 +15,19 @@
     "@careprep/db": "workspace:*",
     "@careprep/shared": "workspace:*",
     "@fastify/cors": "^11.0.0",
-    "fastify": "^5.3.0"
+    "@fastify/rate-limit": "^10.3.0",
+    "bcryptjs": "^3.0.3",
+    "fastify": "^5.3.0",
+    "fastify-plugin": "^5.1.0",
+    "ioredis": "^5.10.1",
+    "jsonwebtoken": "^9.0.3",
+    "otplib": "^13.4.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@careprep/config": "workspace:*",
+    "@types/bcryptjs": "^3.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.0",
     "eslint": "^9.22.0",
     "pino-pretty": "^13.1.3",

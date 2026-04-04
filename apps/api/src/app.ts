@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { healthRoutes } from "./routes/health.js";
+import { authModule } from "./modules/auth/index.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -21,8 +22,8 @@ export function buildApp() {
   // Routes
   app.register(healthRoutes);
 
-  // Module plugins will be registered here by downstream beads:
-  // app.register(authModule, { prefix: '/api/v1/auth' });
+  // Module plugins
+  app.register(authModule, { prefix: "/api/v1/auth" });
   // app.register(patientModule, { prefix: '/api/v1/patients' });
   // etc.
 

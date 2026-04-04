@@ -24,6 +24,8 @@ export type {
   QuestionBankItem,
   AuditLog,
   Subscription,
+  RefreshToken,
+  DeviceTrust,
 } from "@prisma/client";
 
 // Re-export enums
