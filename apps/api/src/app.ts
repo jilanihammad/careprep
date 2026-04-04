@@ -2,6 +2,14 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { healthRoutes } from "./routes/health.js";
 import { authModule } from "./modules/auth/index.js";
+import { buildAuditModule } from "./modules/audit/index.js";
+import { errorHandler } from "./plugins/error-handler.js";
+import { auditLogger } from "./plugins/audit-logger.js";
+import { cspHeaders } from "./security/csp.config.js";
+import { buildCorsOptions } from "./security/cors.config.js";
+import { buildAuthenticatePlugin } from "./plugins/authenticate.js";
+import { JwtService } from "./modules/auth/services/jwt.service.js";
+import { InMemoryTokenDenylist } from "./plugins/token-denylist.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -14,16 +22,31 @@ export function buildApp() {
     },
   });
 
-  // Plugins
-  app.register(cors, {
-    origin: process.env.NODE_ENV === "production" ? false : true,
-  });
+  // Global error handler (fail-closed for audit/encryption)
+  app.register(errorHandler);
+
+  // Security headers (CSP, HSTS, X-Frame-Options)
+  app.register(cspHeaders);
+
+  // CORS (uses security config)
+  app.register(cors, buildCorsOptions());
+
+  // Audit logger (onResponse hook for PHI-touching routes)
+  app.register(auditLogger);
 
   // Routes
   app.register(healthRoutes);
 
   // Module plugins
   app.register(authModule, { prefix: "/api/v1/auth" });
+
+  // Audit module — build authenticate plugin for audit routes
+  const jwtSecret = process.env.JWT_SECRET ?? "dev-secret-change-me";
+  const jwtService = new JwtService({ secret: jwtSecret });
+  const tokenDenylist = new InMemoryTokenDenylist();
+  const authenticatePlugin = buildAuthenticatePlugin(jwtService, tokenDenylist);
+  app.register(buildAuditModule(authenticatePlugin), { prefix: "/api/v1/audit" });
+
   // app.register(patientModule, { prefix: '/api/v1/patients' });
   // etc.
 
