@@ -40,7 +40,7 @@ export function PatientCard({
                 onClick={() => onContinuePrep?.(activeSessionId)}
                 className="min-h-[2.75rem] min-w-[2.75rem]"
               >
-                Continue
+                Continue Prep
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Button>
             </>

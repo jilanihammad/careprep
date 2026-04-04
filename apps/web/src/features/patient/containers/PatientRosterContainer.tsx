@@ -15,7 +15,13 @@ export function PatientRosterContainer() {
   const { query, setQuery, filtered } = usePatientSearch(patients);
 
   const handleContinuePrep = (sessionId: string) => {
-    router.push(`/sessions/${sessionId}`);
+    // Find the patient that owns this session so we navigate to /patients/[patientId]
+    const patient = filtered.find((p) => p.activeSessionId === sessionId);
+    if (patient) {
+      router.push(`/patients/${patient.id}`);
+    } else {
+      router.push(`/sessions/${sessionId}`);
+    }
   };
 
   if (error) throw error;

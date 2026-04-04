@@ -26,3 +26,43 @@ export function useUpdateUserRole() {
     },
   });
 }
+
+export interface CreateUserPayload {
+  name: string;
+  email: string;
+  role: UserRole;
+  facilityId: string;
+}
+
+export function useCreateUser() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ name, email, role, facilityId }: CreateUserPayload) =>
+      apiClient<UserWithRole>(`/api/v1/facilities/${facilityId}/users`, {
+        method: "POST",
+        body: JSON.stringify({ name, email, role }),
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "users", variables.facilityId],
+      });
+    },
+  });
+}
+
+export function useDeleteUser() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ userId, facilityId }: { userId: string; facilityId: string }) =>
+      apiClient(`/api/v1/facilities/${facilityId}/users/${userId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "users", variables.facilityId],
+      });
+    },
+  });
+}

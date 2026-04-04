@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/hooks/use-autosave";
+import { useAuth } from "@/providers/auth-provider";
 import { ChecklistHeader } from "../components/ChecklistHeader";
 import { ChecklistSection } from "../components/ChecklistSection";
 import { EmergencyBanner } from "../components/EmergencyBanner";
@@ -21,6 +22,7 @@ interface ChecklistContainerProps {
 
 export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const { data: session, isLoading, error } = useSession(sessionId);
   const saveResponses = useSaveResponses();
   const store = useChecklistStore();
@@ -42,7 +44,7 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
     store.markSaved();
   }, [store, saveResponses]);
 
-  // Autosave every 2 seconds when dirty
+  // Trailing-edge debounced autosave (fires 2s after last change)
   useAutosave(store.responses, handleSave, 2000);
 
   const handleResponseChange = useCallback(
@@ -51,6 +53,10 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
     },
     [store],
   );
+
+  const handleAcknowledgeEmergency = useCallback(() => {
+    store.acknowledgeEmergency(user?.sub ?? "unknown", user?.role ?? "nurse");
+  }, [store, user]);
 
   if (error) throw error;
 
@@ -81,7 +87,7 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
 
         <EmergencyBanner
           visible={hasEmergency && !store.emergencyAcknowledged}
-          onAcknowledge={store.acknowledgeEmergency}
+          onAcknowledge={handleAcknowledgeEmergency}
         />
 
         <ReadinessStrip

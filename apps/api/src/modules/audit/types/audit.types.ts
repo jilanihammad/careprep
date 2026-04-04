@@ -22,6 +22,8 @@ export enum AuditAction {
   UPDATE_QUESTION = "UPDATE_QUESTION",
   FORK_QUESTION = "FORK_QUESTION",
   REVIEW_QUESTION = "REVIEW_QUESTION",
+  /** User role change — API route deferred to next iteration */
+  USER_ROLE_CHANGE = "USER_ROLE_CHANGE",
 }
 
 export interface AuditEntry {

@@ -1,4 +1,5 @@
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +9,7 @@ export interface AnalyticsWidgetProps {
   isError?: boolean;
   isEmpty?: boolean;
   className?: string;
+  onRetry?: () => void;
   children: React.ReactNode;
 }
 
@@ -17,6 +19,7 @@ export function AnalyticsWidget({
   isError,
   isEmpty,
   className,
+  onRetry,
   children,
 }: AnalyticsWidgetProps) {
   return (
@@ -28,9 +31,16 @@ export function AnalyticsWidget({
         {isLoading ? (
           <Spinner size="md" />
         ) : isError ? (
-          <p className="text-sm text-red-600 dark:text-red-400">
-            Failed to load data. Please try again.
-          </p>
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Failed to load data. Please try again.
+            </p>
+            {onRetry && (
+              <Button variant="outline" size="sm" onClick={onRetry}>
+                Retry
+              </Button>
+            )}
+          </div>
         ) : isEmpty ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             No data available for this period.

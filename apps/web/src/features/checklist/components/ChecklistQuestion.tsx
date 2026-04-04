@@ -5,6 +5,18 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
 import type { ChecklistQuestionProps } from "../types/checklist.types";
 
+const ehrStatusVariant: Record<string, "info" | "warning" | "error"> = {
+  fresh: "info",
+  stale: "warning",
+  failed: "error",
+};
+
+const ehrStatusLabel: Record<string, string> = {
+  fresh: "EHR",
+  stale: "EHR (stale)",
+  failed: "EHR (failed)",
+};
+
 export function ChecklistQuestion({
   id,
   text,
@@ -12,12 +24,16 @@ export function ChecklistQuestion({
   required,
   options,
   ehrValue,
+  ehrStatus = "fresh",
   value,
   onChange,
 }: ChecklistQuestionProps) {
   const handleChange = (newValue: unknown) => {
     onChange(id, newValue);
   };
+
+  // Seed default from EHR when no nurse response exists
+  const effectiveValue = value != null && value !== "" ? value : (ehrValue ?? "");
 
   return (
     <div className="space-y-2 py-3">
@@ -27,8 +43,8 @@ export function ChecklistQuestion({
           {required && <span className="ml-1 text-red-500">*</span>}
         </label>
         {ehrValue != null && (
-          <Badge variant="info" className="shrink-0 text-xs">
-            EHR
+          <Badge variant={ehrStatusVariant[ehrStatus] ?? "info"} className="shrink-0 text-xs">
+            {ehrStatusLabel[ehrStatus] ?? "EHR"}
           </Badge>
         )}
       </div>
@@ -36,7 +52,7 @@ export function ChecklistQuestion({
       {type === "text" && (
         <Textarea
           id={`q-${id}`}
-          value={typeof value === "string" ? value : ""}
+          value={typeof effectiveValue === "string" ? effectiveValue : ""}
           onChange={(e) => handleChange(e.target.value)}
           placeholder="Enter response..."
           rows={2}
@@ -47,7 +63,13 @@ export function ChecklistQuestion({
         <Input
           id={`q-${id}`}
           type="number"
-          value={typeof value === "number" ? String(value) : ""}
+          value={
+            typeof effectiveValue === "number"
+              ? String(effectiveValue)
+              : typeof effectiveValue === "string" && effectiveValue !== ""
+                ? effectiveValue
+                : ""
+          }
           onChange={(e) => handleChange(e.target.value ? Number(e.target.value) : "")}
           placeholder="Enter value..."
         />
@@ -57,7 +79,7 @@ export function ChecklistQuestion({
         <div className="flex items-center gap-3">
           <Checkbox
             id={`q-${id}`}
-            checked={value === true}
+            checked={effectiveValue === true}
             onCheckedChange={(checked) => handleChange(checked === true)}
           />
           <label htmlFor={`q-${id}`} className="text-sm text-gray-700 dark:text-gray-300">
@@ -68,7 +90,7 @@ export function ChecklistQuestion({
 
       {type === "select" && options && (
         <RadioGroup
-          value={typeof value === "string" ? value : ""}
+          value={typeof effectiveValue === "string" ? effectiveValue : ""}
           onValueChange={(v) => handleChange(v)}
           aria-labelledby={`q-${id}`}
         >
@@ -89,7 +111,7 @@ export function ChecklistQuestion({
       {type === "multi-select" && options && (
         <div className="space-y-2" role="group" aria-labelledby={`q-${id}`}>
           {options.map((option) => {
-            const selected = Array.isArray(value) ? value : [];
+            const selected = Array.isArray(effectiveValue) ? effectiveValue : [];
             const isChecked = selected.includes(option);
             return (
               <div key={option} className="flex items-center gap-2">

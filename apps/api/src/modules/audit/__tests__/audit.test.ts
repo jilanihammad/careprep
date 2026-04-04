@@ -156,9 +156,9 @@ describe("Audit Service", () => {
 // Audit Actions Enum Tests
 // ============================
 describe("AuditAction Enum", () => {
-  it("has exactly 19 values", () => {
+  it("has exactly 20 values", () => {
     const values = Object.values(AuditAction);
-    expect(values).toHaveLength(19);
+    expect(values).toHaveLength(20);
   });
 
   it("contains all required actions", () => {

@@ -9,6 +9,8 @@ export type {
   Session,
 } from "@careprep/shared";
 
+export type EhrStatus = "fresh" | "stale" | "failed";
+
 export interface ChecklistHeaderProps {
   complaint: string;
   patientName: string;
@@ -30,6 +32,7 @@ export interface ChecklistQuestionProps {
   required: boolean;
   options?: string[];
   ehrValue?: string;
+  ehrStatus?: EhrStatus;
   value: unknown;
   onChange: (questionId: string, value: unknown) => void;
 }

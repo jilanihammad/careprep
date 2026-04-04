@@ -11,6 +11,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin",
 }));
 
+// Mock auth provider for AdminSidebar
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { sub: "u1", role: "SUPER_ADMIN", fid: "f1" }, isLoading: false }),
+}));
+
 // Dynamically import AdminSidebar after mocking
 const { AdminSidebar } = await import("../components/AdminSidebar");
 
@@ -47,6 +52,16 @@ describe("AnalyticsWidget", () => {
       </AnalyticsWidget>,
     );
     expect(screen.getByText(/failed to load/i)).toBeInTheDocument();
+  });
+
+  it("shows retry button on error when onRetry provided", () => {
+    const onRetry = vi.fn();
+    render(
+      <AnalyticsWidget title="Test Widget" isError onRetry={onRetry}>
+        <p>Content</p>
+      </AnalyticsWidget>,
+    );
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
   it("shows empty state", () => {
@@ -134,5 +149,10 @@ describe("AdminSidebar", () => {
   it("has navigation landmark", () => {
     render(<AdminSidebar />);
     expect(screen.getByRole("navigation", { name: /admin/i })).toBeInTheDocument();
+  });
+
+  it("shows Global Settings link for SUPER_ADMIN users", () => {
+    render(<AdminSidebar />);
+    expect(screen.getByText("Global Settings")).toBeInTheDocument();
   });
 });

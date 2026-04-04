@@ -1,11 +1,57 @@
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 import type { ChecklistSection, ResponseValue } from "@careprep/shared";
+import { apiClient } from "@/lib/api-client";
+
+/**
+ * Safe localStorage getter for zustand persist.
+ * Returns an in-memory fallback in SSR / test environments where localStorage
+ * is absent or non-functional (e.g., jsdom without --localstorage-file).
+ */
+/** In-memory Storage fallback used in SSR/test/jsdom. */
+const memoryMap = new Map<string, string>();
+const memoryStorage: Storage = {
+  get length() {
+    return memoryMap.size;
+  },
+  clear: () => memoryMap.clear(),
+  getItem: (key: string) => memoryMap.get(key) ?? null,
+  key: (index: number) => [...memoryMap.keys()][index] ?? null,
+  removeItem: (key: string) => {
+    memoryMap.delete(key);
+  },
+  setItem: (key: string, value: string) => {
+    memoryMap.set(key, value);
+  },
+};
+
+function getSafeStorage(): Storage {
+  try {
+    const ls = globalThis.localStorage;
+    if (ls && typeof ls.setItem === "function" && typeof ls.getItem === "function") {
+      const testKey = "__zustand_storage_test__";
+      ls.setItem(testKey, "1");
+      ls.removeItem(testKey);
+      return ls;
+    }
+  } catch {
+    // fall through
+  }
+  return memoryStorage;
+}
+
+interface EmergencyAckEntry {
+  userId: string;
+  role: string;
+  acknowledgedAt: string;
+}
 
 interface ChecklistState {
   sessionId: string | null;
   sections: ChecklistSection[];
   responses: Record<string, ResponseValue>;
   emergencyAcknowledged: boolean;
+  emergencyAck: EmergencyAckEntry | null;
   dirty: boolean;
   lastSavedAt: string | null;
 
@@ -16,53 +62,108 @@ interface ChecklistState {
     responses: Record<string, ResponseValue>,
   ) => void;
   setResponse: (questionId: string, value: unknown) => void;
-  acknowledgeEmergency: () => void;
+  acknowledgeEmergency: (userId: string, role: string) => void;
   markSaved: () => void;
   reset: () => void;
 }
 
-export const useChecklistStore = create<ChecklistState>((set) => ({
-  sessionId: null,
-  sections: [],
-  responses: {},
-  emergencyAcknowledged: false,
-  dirty: false,
-  lastSavedAt: null,
+/** Trailing-edge debounce timer handle */
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  init: (sessionId, sections, responses) =>
-    set({
-      sessionId,
-      sections,
-      responses,
-      emergencyAcknowledged: false,
-      dirty: false,
-      lastSavedAt: null,
-    }),
+export function scheduleDebouncedSave(saveFn: () => Promise<void>, delayMs: number = 2000) {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => void saveFn(), delayMs);
+}
 
-  setResponse: (questionId, value) =>
-    set((state) => ({
-      responses: {
-        ...state.responses,
-        [questionId]: {
-          value,
-          answeredAt: new Date().toISOString(),
-          source: "nurse",
-        },
-      },
-      dirty: true,
-    })),
+export function cancelDebouncedSave() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+}
 
-  acknowledgeEmergency: () => set({ emergencyAcknowledged: true }),
-
-  markSaved: () => set({ dirty: false, lastSavedAt: new Date().toISOString() }),
-
-  reset: () =>
-    set({
+export const useChecklistStore = create<ChecklistState>()(
+  persist(
+    (set) => ({
       sessionId: null,
       sections: [],
       responses: {},
       emergencyAcknowledged: false,
+      emergencyAck: null,
       dirty: false,
       lastSavedAt: null,
+
+      init: (sessionId, sections, responses) =>
+        set({
+          sessionId,
+          sections,
+          responses,
+          emergencyAcknowledged: false,
+          emergencyAck: null,
+          dirty: false,
+          lastSavedAt: null,
+        }),
+
+      setResponse: (questionId, value) =>
+        set((state) => ({
+          responses: {
+            ...state.responses,
+            [questionId]: {
+              value,
+              answeredAt: new Date().toISOString(),
+              source: "nurse",
+            },
+          },
+          dirty: true,
+        })),
+
+      acknowledgeEmergency: (userId: string, role: string) => {
+        const entry: EmergencyAckEntry = {
+          userId,
+          role,
+          acknowledgedAt: new Date().toISOString(),
+        };
+
+        set((state) => {
+          // Fire-and-forget POST to server
+          if (state.sessionId) {
+            void apiClient(`/api/v1/sessions/${state.sessionId}/emergency-ack`, {
+              method: "POST",
+              body: JSON.stringify(entry),
+            });
+          }
+
+          return {
+            emergencyAcknowledged: true,
+            emergencyAck: entry,
+          };
+        });
+      },
+
+      markSaved: () => set({ dirty: false, lastSavedAt: new Date().toISOString() }),
+
+      reset: () =>
+        set({
+          sessionId: null,
+          sections: [],
+          responses: {},
+          emergencyAcknowledged: false,
+          emergencyAck: null,
+          dirty: false,
+          lastSavedAt: null,
+        }),
     }),
-}));
+    {
+      name: "careprep-checklist",
+      storage: createJSONStorage(getSafeStorage),
+      partialize: (state) => ({
+        sessionId: state.sessionId,
+        responses: state.responses,
+        emergencyAcknowledged: state.emergencyAcknowledged,
+        emergencyAck: state.emergencyAck,
+        dirty: state.dirty,
+        lastSavedAt: state.lastSavedAt,
+      }),
+    },
+  ),
+);

@@ -1,10 +1,12 @@
 export { ChecklistHeader } from "./components/ChecklistHeader";
 export { ChecklistSection } from "./components/ChecklistSection";
 export { ChecklistQuestion } from "./components/ChecklistQuestion";
+export { ComplaintSelector } from "./components/ComplaintSelector";
 export { EmergencyBanner } from "./components/EmergencyBanner";
 export { ReadinessStrip } from "./components/ReadinessStrip";
 export { ChecklistContainer } from "./containers/ChecklistContainer";
 export { useSession } from "./hooks/useSession";
 export { useSaveResponses } from "./hooks/useChecklist";
 export { useReadiness } from "./hooks/useReadiness";
+export { useComplaintCategories } from "./hooks/useComplaintCategories";
 export { useChecklistStore } from "./stores/checklist.store";

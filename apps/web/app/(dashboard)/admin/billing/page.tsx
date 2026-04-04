@@ -36,8 +36,7 @@ export default function BillingPage() {
           <Button
             variant="outline"
             onClick={() => {
-              // Stripe Customer Portal placeholder
-              window.open("https://billing.stripe.com/p/login/placeholder", "_blank");
+              window.open(process.env.NEXT_PUBLIC_STRIPE_PORTAL_URL ?? "#", "_blank");
             }}
           >
             Manage Subscription

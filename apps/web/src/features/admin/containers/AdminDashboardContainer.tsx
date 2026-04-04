@@ -5,7 +5,12 @@ import { useAnalytics } from "../hooks/useAnalytics";
 import { StatsCard } from "../components/StatsCard";
 import { AnalyticsWidget } from "../components/AnalyticsWidget";
 import { DateRangeSelector } from "../components/DateRangeSelector";
-import type { TimeSeriesPoint, ComplaintEntry, BlockerEntry } from "../types/admin.types";
+import type {
+  TimeSeriesPoint,
+  ComplaintEntry,
+  BlockerEntry,
+  PeakHourEntry,
+} from "../types/admin.types";
 
 /** Placeholder bar for chart-like display of time series data */
 function TimeSeriesPlaceholder({ data }: { data: TimeSeriesPoint[] }) {
@@ -43,6 +48,39 @@ function ComplaintList({ items }: { items: ComplaintEntry[] }) {
   );
 }
 
+/** Peak hours grid */
+function PeakHoursList({ items }: { items: PeakHourEntry[] }) {
+  if (items.length === 0) return null;
+  const max = Math.max(...items.map((h) => h.count), 1);
+
+  return (
+    <div className="grid grid-cols-6 gap-2">
+      {items.map((entry) => {
+        const intensity = Math.round((entry.count / max) * 100);
+        const label = `${String(entry.hour).padStart(2, "0")}:00`;
+        return (
+          <div
+            key={entry.hour}
+            className="flex flex-col items-center rounded-md border border-gray-200 p-2 dark:border-gray-700"
+            title={`${label} — ${entry.count} calls`}
+          >
+            <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{label}</span>
+            <span className="text-lg font-bold text-gray-900 dark:text-gray-100">
+              {entry.count}
+            </span>
+            <div className="mt-1 h-1 w-full rounded-full bg-gray-200 dark:bg-gray-700">
+              <div
+                className="h-1 rounded-full bg-blue-500 dark:bg-blue-400"
+                style={{ width: `${intensity}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Blocker list with severity indicator */
 function BlockerList({ items }: { items: BlockerEntry[] }) {
   const severityColor = {
@@ -69,7 +107,7 @@ function BlockerList({ items }: { items: BlockerEntry[] }) {
 
 export function AdminDashboardContainer() {
   const { dateRange, setDateRange } = useAdminStore();
-  const { data, isLoading, isError } = useAnalytics(dateRange);
+  const { data, isLoading, isError, refetch } = useAnalytics(dateRange);
 
   return (
     <div className="space-y-6">
@@ -108,6 +146,7 @@ export function AdminDashboardContainer() {
           isLoading={isLoading}
           isError={isError}
           isEmpty={!data?.callVolume.length}
+          onRetry={() => void refetch()}
         >
           {data && <TimeSeriesPlaceholder data={data.callVolume} />}
         </AnalyticsWidget>
@@ -117,8 +156,19 @@ export function AdminDashboardContainer() {
           isLoading={isLoading}
           isError={isError}
           isEmpty={!data?.topComplaints.length}
+          onRetry={() => void refetch()}
         >
           {data && <ComplaintList items={data.topComplaints} />}
+        </AnalyticsWidget>
+
+        <AnalyticsWidget
+          title="Peak Hours"
+          isLoading={isLoading}
+          isError={isError}
+          isEmpty={!data?.peakHours?.length}
+          onRetry={() => void refetch()}
+        >
+          {data?.peakHours && <PeakHoursList items={data.peakHours} />}
         </AnalyticsWidget>
 
         <AnalyticsWidget
@@ -126,6 +176,7 @@ export function AdminDashboardContainer() {
           isLoading={isLoading}
           isError={isError}
           isEmpty={!data?.missingInfoBlockers.length}
+          onRetry={() => void refetch()}
           className="desktop:col-span-2"
         >
           {data && <BlockerList items={data.missingInfoBlockers} />}

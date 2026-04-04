@@ -8,12 +8,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { UserWithRole, UserRole } from "../types/admin.types";
 
 export interface UserRowProps {
   user: UserWithRole;
   onRoleChange: (userId: string, role: UserRole) => void;
+  onDelete?: (userId: string) => void;
   isUpdating?: boolean;
+  isDeleting?: boolean;
 }
 
 const roles: { value: UserRole; label: string }[] = [
@@ -29,7 +32,7 @@ const roleBadgeVariant: Record<UserRole, "info" | "warning" | "success" | "error
   SUPER_ADMIN: "error",
 };
 
-export function UserRow({ user, onRoleChange, isUpdating }: UserRowProps) {
+export function UserRow({ user, onRoleChange, onDelete, isUpdating, isDeleting }: UserRowProps) {
   return (
     <tr className="border-b border-gray-200 dark:border-gray-700">
       <td className="px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{user.name}</td>
@@ -57,6 +60,19 @@ export function UserRow({ user, onRoleChange, isUpdating }: UserRowProps) {
       </td>
       <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
         {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString() : "Never"}
+      </td>
+      <td className="px-4 py-3">
+        {onDelete && (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => onDelete(user.id)}
+            disabled={isDeleting}
+            aria-label={`Delete ${user.name}`}
+          >
+            Delete
+          </Button>
+        )}
       </td>
     </tr>
   );

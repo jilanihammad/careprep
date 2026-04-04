@@ -3,21 +3,18 @@
 import { useEffect, useRef, useCallback } from "react";
 
 /**
- * Periodically auto-saves data when it has changed.
+ * Trailing-edge debounced autosave.
  *
- * - Calls `saveFn` every `intervalMs` (default 30 s) when `data` differs from the last saved snapshot.
- * - Debounced: skips the interval tick if a save is already in progress.
+ * Calls `saveFn` after `delayMs` of inactivity following the last `data` change.
+ * Skips if a save is already in flight.
  */
-export function useAutosave(
-  data: unknown,
-  saveFn: () => Promise<void>,
-  intervalMs: number = 30_000,
-) {
+export function useAutosave(data: unknown, saveFn: () => Promise<void>, delayMs: number = 2000) {
   const lastSavedRef = useRef<string>("");
   const savingRef = useRef(false);
   const saveFnRef = useRef(saveFn);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Keep saveFn ref current without re-triggering the interval.
+  // Keep saveFn ref current without re-triggering the effect.
   useEffect(() => {
     saveFnRef.current = saveFn;
   }, [saveFn]);
@@ -28,7 +25,7 @@ export function useAutosave(
     // Nothing changed since last save — skip.
     if (serialized === lastSavedRef.current) return;
 
-    // Another save is in flight — skip this tick.
+    // Another save is in flight — skip.
     if (savingRef.current) return;
 
     savingRef.current = true;
@@ -40,8 +37,12 @@ export function useAutosave(
     }
   }, [data]);
 
+  // Trailing-edge debounce: restart timer on every data change
   useEffect(() => {
-    const id = setInterval(() => void save(), intervalMs);
-    return () => clearInterval(id);
-  }, [save, intervalMs]);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => void save(), delayMs);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [save, delayMs]);
 }

@@ -8,18 +8,20 @@ export type {
   TimeSeriesPoint,
   ComplaintEntry,
   BlockerEntry,
+  PeakHourEntry,
   DateRange,
   QuestionBankItem,
   PaginatedResponse,
   AdminTab,
 } from "./types/admin.types";
+export { AuditAction } from "./types/admin.types";
 
 // Store
 export { useAdminStore } from "./stores/admin.store";
 
 // Hooks
 export { useAnalytics } from "./hooks/useAnalytics";
-export { useUsers, useUpdateUserRole } from "./hooks/useUsers";
+export { useUsers, useUpdateUserRole, useCreateUser, useDeleteUser } from "./hooks/useUsers";
 export { useQuestionBank, useBulkQuestionAction } from "./hooks/useQuestionBank";
 
 // Components
