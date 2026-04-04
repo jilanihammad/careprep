@@ -1,0 +1,46 @@
+{
+  "complaintCategory": "SKIN_INTEGRITY",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Skin Assessment",
+      "questions": [
+        { "text": "Where is the skin concern located?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "Describe the appearance (rash, redness, breakdown, blister, discoloration)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When was the issue first noticed?", "type": "TIMESTAMP", "required": true }
+      ]
+    },
+    {
+      "title": "Severity & Changes",
+      "questions": [
+        { "text": "What is the size of the affected area?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "Is the area getting worse, stable, or improving?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Is the skin intact or broken?", "type": "FREE_TEXT", "required": true }
+      ]
+    },
+    {
+      "title": "Contributing Factors",
+      "questions": [
+        {
+          "text": "Any recent exposure to new products, dressings, or tapes?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Is the patient at risk for pressure injury (immobility, incontinence)?",
+          "type": "YES_NO",
+          "required": true
+        },
+        { "text": "Any itching or pain at the site?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "complaintCategory": "NAUSEA_VOMITING",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Onset & Frequency",
+      "questions": [
+        { "text": "When did the nausea or vomiting begin?", "type": "TIMESTAMP", "required": true },
+        {
+          "text": "How many episodes of vomiting in the last 24 hours?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Describe the vomitus (color, amount, blood-tinged)?",
+          "type": "FREE_TEXT",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Associated Symptoms",
+      "questions": [
+        { "text": "Any abdominal pain or cramping?", "type": "YES_NO", "required": true },
+        { "text": "Any diarrhea?", "type": "YES_NO", "required": true },
+        { "text": "Any fever?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Hydration & Intake",
+      "questions": [
+        {
+          "text": "Is the patient tolerating any oral intake?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Are there signs of dehydration (dry mouth, decreased urine)?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "When was the last meal or fluid intake?",
+          "type": "TIMESTAMP",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

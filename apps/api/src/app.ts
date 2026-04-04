@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import { healthRoutes } from "./routes/health.js";
 import { authModule } from "./modules/auth/index.js";
 import { buildAuditModule } from "./modules/audit/index.js";
+import { buildPatientModule } from "./modules/patient/index.js";
 import { errorHandler } from "./plugins/error-handler.js";
 import { auditLogger } from "./plugins/audit-logger.js";
 import { cspHeaders } from "./security/csp.config.js";
@@ -12,6 +13,9 @@ import { JwtService } from "./modules/auth/services/jwt.service.js";
 import { InMemoryTokenDenylist } from "./plugins/token-denylist.js";
 import { phiRateLimit } from "./plugins/phi-rate-limit.js";
 import { llmRateLimit } from "./plugins/llm-rate-limit.js";
+import { ehrModule } from "./modules/ehr/index.js";
+import { questionBankModule } from "./modules/question-bank/index.js";
+import { llmModule } from "./modules/llm/index.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -40,6 +44,7 @@ export function buildApp() {
   app.register(healthRoutes);
 
   // Module plugins
+  app.register(ehrModule);
   app.register(authModule, { prefix: "/api/v1/auth" });
 
   // Audit module — build authenticate plugin for audit routes
@@ -52,9 +57,15 @@ export function buildApp() {
   // PHI rate limit — applies to patient and session routes (60/min/user)
   app.register(async (scope) => {
     await scope.register(phiRateLimit);
-    // scope.register(patientModule, { prefix: '/api/v1/patients' });
+    await scope.register(buildPatientModule(authenticatePlugin), { prefix: "/api/v1" });
     // scope.register(sessionModule, { prefix: '/api/v1/sessions' });
   });
+
+  // Question bank module
+  app.register(questionBankModule, { prefix: "/api/v1" });
+
+  // LLM orchestration module
+  app.register(llmModule);
 
   // LLM generation rate limit — applies to generation routes (10/min/user)
   app.register(async (scope) => {

@@ -1,0 +1,46 @@
+{
+  "complaintCategory": "FEVER",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Onset & Measurement",
+      "questions": [
+        { "text": "When was the fever first noticed?", "type": "TIMESTAMP", "required": true },
+        {
+          "text": "What is the highest recorded temperature and method used?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Has the fever been continuous or intermittent?",
+          "type": "FREE_TEXT",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Associated Symptoms",
+      "questions": [
+        { "text": "Any chills, rigors, or sweating?", "type": "YES_NO", "required": true },
+        {
+          "text": "Any cough, sore throat, or nasal congestion?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Any painful or frequent urination?", "type": "YES_NO", "required": false },
+        {
+          "text": "Any redness, swelling, or drainage from wounds or IV sites?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Current Status",
+      "questions": [
+        { "text": "Is the patient alert and oriented?", "type": "YES_NO", "required": true },
+        { "text": "Is the patient tolerating oral fluids?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

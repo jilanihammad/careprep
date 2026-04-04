@@ -1,0 +1,54 @@
+{
+  "complaintCategory": "MENTAL_STATUS_CHANGE",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Onset & Baseline",
+      "questions": [
+        {
+          "text": "When was the change in mental status first noticed?",
+          "type": "TIMESTAMP",
+          "required": true
+        },
+        {
+          "text": "Describe the patient's baseline mental status",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Was the change sudden or gradual?", "type": "FREE_TEXT", "required": true }
+      ]
+    },
+    {
+      "title": "Current Presentation",
+      "questions": [
+        {
+          "text": "Is the patient oriented to person, place, time, and situation?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Is the patient agitated, lethargic, or unresponsive?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Any new slurred speech or facial asymmetry?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Contributing Factors",
+      "questions": [
+        { "text": "Any recent medication changes?", "type": "YES_NO", "required": true },
+        {
+          "text": "Any signs of infection (fever, UTI, wound)?",
+          "type": "YES_NO",
+          "required": true
+        },
+        { "text": "Any recent fall or head injury?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

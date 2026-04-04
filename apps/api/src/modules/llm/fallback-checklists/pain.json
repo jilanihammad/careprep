@@ -1,0 +1,47 @@
+{
+  "complaintCategory": "PAIN",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Pain Assessment (PQRST)",
+      "questions": [
+        { "text": "What provokes or worsens the pain?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "Describe the quality of the pain (sharp, dull, aching, burning)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Does the pain radiate anywhere?", "type": "FREE_TEXT", "required": true },
+        { "text": "Rate the pain on a scale of 1-10", "type": "SCALE", "required": true },
+        { "text": "When did the pain start?", "type": "TIMESTAMP", "required": true }
+      ]
+    },
+    {
+      "title": "Location & Impact",
+      "questions": [
+        { "text": "Where exactly is the pain located?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "Is the pain affecting the patient's mobility or daily activities?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Current Management",
+      "questions": [
+        {
+          "text": "What is the patient's current pain management regimen?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "When was the last dose of pain medication?",
+          "type": "TIMESTAMP",
+          "required": false
+        },
+        { "text": "Has the current regimen been effective?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 4,
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "med-001",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "866924",
+              "display": "Metoprolol Succinate 25 MG"
+            }
+          ],
+          "text": "Metoprolol Succinate 25 MG"
+        },
+        "dosageInstruction": [
+          {
+            "text": "25 mg oral once daily",
+            "route": { "text": "oral" },
+            "timing": { "code": { "text": "once daily" } }
+          }
+        ],
+        "authoredOn": "2024-11-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "med-002",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "314076",
+              "display": "Lisinopril 10 MG"
+            }
+          ],
+          "text": "Lisinopril 10 MG"
+        },
+        "dosageInstruction": [
+          {
+            "text": "10 mg oral once daily",
+            "route": { "text": "oral" },
+            "timing": { "code": { "text": "once daily" } }
+          }
+        ],
+        "authoredOn": "2024-10-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "med-003",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "861007",
+              "display": "Metformin 500 MG"
+            }
+          ],
+          "text": "Metformin 500 MG"
+        },
+        "dosageInstruction": [
+          {
+            "text": "500 mg oral twice daily",
+            "route": { "text": "oral" },
+            "timing": { "code": { "text": "twice daily" } }
+          }
+        ],
+        "authoredOn": "2024-09-20"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "med-004",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "197591",
+              "display": "Amlodipine 5 MG"
+            }
+          ],
+          "text": "Amlodipine 5 MG"
+        },
+        "dosageInstruction": [
+          {
+            "text": "5 mg oral once daily",
+            "route": { "text": "oral" },
+            "timing": { "code": { "text": "once daily" } }
+          }
+        ],
+        "authoredOn": "2024-11-10"
+      }
+    }
+  ]
+}

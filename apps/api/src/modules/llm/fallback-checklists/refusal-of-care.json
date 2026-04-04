@@ -1,0 +1,58 @@
+{
+  "complaintCategory": "REFUSAL_OF_CARE",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Refusal Details",
+      "questions": [
+        {
+          "text": "What care or treatment is the patient refusing?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When did the refusal begin?", "type": "TIMESTAMP", "required": true },
+        {
+          "text": "Has the patient stated a reason for refusing?",
+          "type": "FREE_TEXT",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Decision-Making Capacity",
+      "questions": [
+        { "text": "Is the patient alert and oriented?", "type": "YES_NO", "required": true },
+        {
+          "text": "Does the patient understand the consequences of refusal?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Is there a healthcare proxy or POA involved?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Safety & Context",
+      "questions": [
+        {
+          "text": "Does the refusal pose an immediate safety risk?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Has the patient been offered alternatives?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Any recent changes in mental status or mood?",
+          "type": "YES_NO",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+/**
+ * Mock LLM adapter — returns realistic structured responses without API calls.
+ */
+
+import type {
+  ILLMAdapter,
+  LLMCallOptions,
+  LLMAdapterResponse,
+} from "../interfaces/llm-adapter.interface.js";
+import type {
+  ClassificationResult,
+  ChecklistResult,
+  SummaryResult,
+  HandoffResult,
+} from "../types/llm.types.js";
+
+export class MockAdapter implements ILLMAdapter {
+  readonly name = "mock";
+
+  async classifyComplaint(
+    chiefComplaint: string,
+    _options?: LLMCallOptions,
+  ): Promise<LLMAdapterResponse<ClassificationResult>> {
+    const category = this.inferCategory(chiefComplaint);
+    return {
+      data: {
+        complaintCategory: category,
+        confidence: 0.92,
+        reasoning: `Classified "${chiefComplaint}" as ${category} based on keyword analysis.`,
+      },
+      model: "mock-v1",
+      tokensUsed: 45,
+    };
+  }
+
+  async generateChecklist(
+    _chiefComplaint: string,
+    category: string,
+    _options?: LLMCallOptions,
+  ): Promise<LLMAdapterResponse<ChecklistResult>> {
+    return {
+      data: {
+        complaintCategory: category as ChecklistResult["complaintCategory"],
+        sections: [
+          {
+            title: "Assessment",
+            questions: [
+              { text: "When did symptoms begin?", type: "TIMESTAMP", required: true },
+              { text: "Rate severity 1-10", type: "SCALE", required: true },
+              { text: "Describe current symptoms", type: "FREE_TEXT", required: true },
+            ],
+          },
+          {
+            title: "History",
+            questions: [
+              { text: "Any recent changes in condition?", type: "YES_NO", required: true },
+              { text: "Relevant medical history", type: "FREE_TEXT", required: false },
+            ],
+          },
+        ],
+      },
+      model: "mock-v1",
+      tokensUsed: 180,
+    };
+  }
+
+  async generateSummary(
+    notes: string,
+    _options?: LLMCallOptions,
+  ): Promise<LLMAdapterResponse<SummaryResult>> {
+    return {
+      data: {
+        summary: `Pre-call assessment based on provided notes. ${notes.slice(0, 50)}...`,
+        keyFindings: [
+          "Patient reported symptoms documented",
+          "Vitals reviewed and noted",
+          "Care plan considerations identified",
+        ],
+        urgencyLevel: "MEDIUM",
+      },
+      model: "mock-v1",
+      tokensUsed: 120,
+    };
+  }
+
+  async generateHandoff(
+    notes: string,
+    _options?: LLMCallOptions,
+  ): Promise<LLMAdapterResponse<HandoffResult>> {
+    return {
+      data: {
+        situation: `Patient presenting with concerns as documented. ${notes.slice(0, 30)}`,
+        background: "Review of recent medical history and current medications completed.",
+        assessment: "Clinical assessment indicates need for provider evaluation.",
+        recommendation: "Recommend provider review within standard timeframe.",
+      },
+      model: "mock-v1",
+      tokensUsed: 150,
+    };
+  }
+
+  private inferCategory(complaint: string): ClassificationResult["complaintCategory"] {
+    const lower = complaint.toLowerCase();
+    const mapping: Record<string, ClassificationResult["complaintCategory"]> = {
+      breath: "SHORTNESS_OF_BREATH",
+      chest: "CHEST_PAIN",
+      fever: "FEVER",
+      fall: "FALL",
+      confus: "MENTAL_STATUS_CHANGE",
+      pain: "PAIN",
+      medic: "MEDICATION_ISSUE",
+      wound: "WOUND_CONCERN",
+      vital: "ABNORMAL_VITALS",
+      behav: "BEHAVIORAL_CONCERN",
+      nausea: "NAUSEA_VOMITING",
+      vomit: "NAUSEA_VOMITING",
+      urin: "URINARY_CONCERN",
+      skin: "SKIN_INTEGRITY",
+      stomach: "GI_CONCERN",
+      bowel: "GI_CONCERN",
+      refus: "REFUSAL_OF_CARE",
+    };
+    for (const [keyword, cat] of Object.entries(mapping)) {
+      if (lower.includes(keyword)) return cat;
+    }
+    return "OTHER";
+  }
+}

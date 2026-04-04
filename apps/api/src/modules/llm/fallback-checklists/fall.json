@@ -1,0 +1,42 @@
+{
+  "complaintCategory": "FALL",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Fall Details",
+      "questions": [
+        { "text": "When did the fall occur?", "type": "TIMESTAMP", "required": true },
+        { "text": "Was the fall witnessed?", "type": "YES_NO", "required": true },
+        { "text": "Describe how the fall happened", "type": "FREE_TEXT", "required": true },
+        { "text": "What surface did the patient land on?", "type": "FREE_TEXT", "required": true }
+      ]
+    },
+    {
+      "title": "Injury Assessment",
+      "questions": [
+        {
+          "text": "Any visible injuries, bruising, or swelling?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Any head strike or loss of consciousness?", "type": "YES_NO", "required": true },
+        { "text": "Rate any pain on a scale of 1-10", "type": "SCALE", "required": true }
+      ]
+    },
+    {
+      "title": "Contributing Factors",
+      "questions": [
+        {
+          "text": "Was the patient dizzy or lightheaded before the fall?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Is the patient on blood thinners or anticoagulants?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

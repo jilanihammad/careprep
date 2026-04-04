@@ -1,0 +1,51 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 2,
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "allergy-001",
+        "clinicalStatus": { "coding": [{ "code": "active" }] },
+        "code": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "7980",
+              "display": "Penicillin"
+            }
+          ],
+          "text": "Penicillin"
+        },
+        "reaction": [
+          {
+            "manifestation": [{ "coding": [{ "display": "Hives" }], "text": "Hives" }],
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "allergy-002",
+        "clinicalStatus": { "coding": [{ "code": "active" }] },
+        "code": {
+          "coding": [
+            { "system": "http://snomed.info/sct", "code": "111088007", "display": "Latex" }
+          ],
+          "text": "Latex"
+        },
+        "reaction": [
+          {
+            "manifestation": [
+              { "coding": [{ "display": "Contact dermatitis" }], "text": "Contact dermatitis" }
+            ],
+            "severity": "low"
+          }
+        ]
+      }
+    }
+  ]
+}

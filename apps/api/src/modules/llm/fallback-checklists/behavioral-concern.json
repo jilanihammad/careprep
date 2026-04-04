@@ -1,0 +1,54 @@
+{
+  "complaintCategory": "BEHAVIORAL_CONCERN",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Behavior Description",
+      "questions": [
+        { "text": "Describe the concerning behavior", "type": "FREE_TEXT", "required": true },
+        { "text": "When did the behavior start?", "type": "TIMESTAMP", "required": true },
+        {
+          "text": "Is this a change from the patient's baseline behavior?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Safety Assessment",
+      "questions": [
+        {
+          "text": "Is the patient a danger to themselves or others?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Has the patient expressed thoughts of self-harm?",
+          "type": "YES_NO",
+          "required": true
+        },
+        { "text": "Is the patient cooperative with staff?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Contributing Factors",
+      "questions": [
+        {
+          "text": "Any recent medication changes or missed doses?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Any known triggers or recent stressors?",
+          "type": "FREE_TEXT",
+          "required": false
+        },
+        {
+          "text": "Is the patient oriented to person, place, and time?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

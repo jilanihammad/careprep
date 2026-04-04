@@ -1,0 +1,54 @@
+{
+  "complaintCategory": "WOUND_CONCERN",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Wound Assessment",
+      "questions": [
+        { "text": "Where is the wound located?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "What type of wound (surgical, pressure, laceration, other)?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "When was the wound first noticed or when did it change?",
+          "type": "TIMESTAMP",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Current Status",
+      "questions": [
+        {
+          "text": "Describe the wound appearance (color, edges, depth)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Any drainage? If yes, describe color, amount, and odor",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Is there redness, warmth, or swelling around the wound?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Pain & Treatment",
+      "questions": [
+        { "text": "Rate wound pain on a scale of 1-10", "type": "SCALE", "required": true },
+        {
+          "text": "What is the current wound care regimen?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When was the dressing last changed?", "type": "TIMESTAMP", "required": false }
+      ]
+    }
+  ]
+}

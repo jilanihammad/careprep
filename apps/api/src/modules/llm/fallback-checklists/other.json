@@ -1,0 +1,37 @@
+{
+  "complaintCategory": "OTHER",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Chief Complaint",
+      "questions": [
+        {
+          "text": "Describe the patient's primary concern in detail",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When did the concern start?", "type": "TIMESTAMP", "required": true },
+        { "text": "Rate the severity on a scale of 1-10", "type": "SCALE", "required": true }
+      ]
+    },
+    {
+      "title": "Symptoms & History",
+      "questions": [
+        { "text": "Any associated symptoms?", "type": "FREE_TEXT", "required": true },
+        { "text": "Is this a new concern or recurrence?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "Any recent changes in medications or condition?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Current Status",
+      "questions": [
+        { "text": "Is the patient in distress?", "type": "YES_NO", "required": true },
+        { "text": "Are vital signs within normal limits?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

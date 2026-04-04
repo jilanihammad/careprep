@@ -1,0 +1,53 @@
+{
+  "complaintCategory": "ABNORMAL_VITALS",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Vital Sign Details",
+      "questions": [
+        {
+          "text": "Which vital sign is abnormal (BP, HR, RR, Temp, O2 sat)?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "What is the current reading?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "What is the patient's baseline for this vital sign?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "When was the abnormal reading first noted?",
+          "type": "TIMESTAMP",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Patient Symptoms",
+      "questions": [
+        {
+          "text": "Is the patient symptomatic (dizzy, chest pain, SOB)?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Is the patient alert and oriented?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Context",
+      "questions": [
+        {
+          "text": "Any recent activity, medication, or position change before the reading?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Has the reading been rechecked and confirmed?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

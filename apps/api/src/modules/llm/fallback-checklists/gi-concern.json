@@ -1,0 +1,38 @@
+{
+  "complaintCategory": "GI_CONCERN",
+  "version": 1,
+  "sections": [
+    {
+      "title": "GI Symptoms",
+      "questions": [
+        {
+          "text": "Describe the GI concern (diarrhea, constipation, bloating, bleeding)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When did the symptoms begin?", "type": "TIMESTAMP", "required": true },
+        { "text": "Any abdominal pain? If yes, where?", "type": "FREE_TEXT", "required": true }
+      ]
+    },
+    {
+      "title": "Bowel Function",
+      "questions": [
+        { "text": "When was the last bowel movement?", "type": "TIMESTAMP", "required": true },
+        {
+          "text": "Describe the stool (color, consistency, blood or mucus)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "Any change in bowel pattern from baseline?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Intake & Associated Symptoms",
+      "questions": [
+        { "text": "Is the patient tolerating oral intake?", "type": "YES_NO", "required": true },
+        { "text": "Any nausea or vomiting?", "type": "YES_NO", "required": true },
+        { "text": "Is the abdomen distended or tender?", "type": "YES_NO", "required": true }
+      ]
+    }
+  ]
+}

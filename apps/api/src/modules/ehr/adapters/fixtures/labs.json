@@ -1,0 +1,85 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 6,
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-001",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "6690-2", "display": "WBC" }]
+        },
+        "valueQuantity": { "value": 7.2, "unit": "10*3/uL" },
+        "referenceRange": [{ "text": "4.5-11.0 10*3/uL" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-002",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin" }]
+        },
+        "valueQuantity": { "value": 12.8, "unit": "g/dL" },
+        "referenceRange": [{ "text": "12.0-16.0 g/dL" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-003",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "2160-0", "display": "Creatinine" }]
+        },
+        "valueQuantity": { "value": 1.1, "unit": "mg/dL" },
+        "referenceRange": [{ "text": "0.6-1.2 mg/dL" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-004",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "2345-7", "display": "Glucose" }]
+        },
+        "valueQuantity": { "value": 142, "unit": "mg/dL" },
+        "referenceRange": [{ "text": "70-100 mg/dL" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-005",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "2951-2", "display": "Sodium" }]
+        },
+        "valueQuantity": { "value": 139, "unit": "mEq/L" },
+        "referenceRange": [{ "text": "136-145 mEq/L" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-006",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "2823-3", "display": "Potassium" }]
+        },
+        "valueQuantity": { "value": 4.1, "unit": "mEq/L" },
+        "referenceRange": [{ "text": "3.5-5.0 mEq/L" }],
+        "status": "final",
+        "effectiveDateTime": "2025-01-14T06:00:00Z"
+      }
+    }
+  ]
+}

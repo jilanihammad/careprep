@@ -1,0 +1,49 @@
+{
+  "complaintCategory": "MEDICATION_ISSUE",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Medication Details",
+      "questions": [
+        { "text": "Which medication is involved?", "type": "FREE_TEXT", "required": true },
+        {
+          "text": "What is the concern (missed dose, adverse reaction, refill needed, error)?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When did the issue occur or start?", "type": "TIMESTAMP", "required": true }
+      ]
+    },
+    {
+      "title": "Symptoms & Reaction",
+      "questions": [
+        {
+          "text": "Is the patient experiencing any new symptoms?",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        {
+          "text": "Any signs of allergic reaction (rash, swelling, difficulty breathing)?",
+          "type": "YES_NO",
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": "Context",
+      "questions": [
+        { "text": "Were there recent medication changes?", "type": "YES_NO", "required": true },
+        {
+          "text": "Is the patient taking the medication as prescribed?",
+          "type": "YES_NO",
+          "required": true
+        },
+        {
+          "text": "Any difficulty swallowing or administering the medication?",
+          "type": "YES_NO",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

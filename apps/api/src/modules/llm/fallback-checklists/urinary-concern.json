@@ -1,0 +1,34 @@
+{
+  "complaintCategory": "URINARY_CONCERN",
+  "version": 1,
+  "sections": [
+    {
+      "title": "Urinary Symptoms",
+      "questions": [
+        {
+          "text": "Describe the urinary concern (frequency, urgency, retention, incontinence)",
+          "type": "FREE_TEXT",
+          "required": true
+        },
+        { "text": "When did the symptoms start?", "type": "TIMESTAMP", "required": true },
+        { "text": "Any pain or burning with urination?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Urine Characteristics",
+      "questions": [
+        { "text": "Any blood in the urine?", "type": "YES_NO", "required": true },
+        { "text": "Describe the urine color and clarity", "type": "FREE_TEXT", "required": true },
+        { "text": "Any unusual odor?", "type": "YES_NO", "required": true }
+      ]
+    },
+    {
+      "title": "Associated Symptoms",
+      "questions": [
+        { "text": "Any fever or chills?", "type": "YES_NO", "required": true },
+        { "text": "Any lower abdominal or flank pain?", "type": "YES_NO", "required": true },
+        { "text": "Does the patient have a catheter?", "type": "YES_NO", "required": false }
+      ]
+    }
+  ]
+}

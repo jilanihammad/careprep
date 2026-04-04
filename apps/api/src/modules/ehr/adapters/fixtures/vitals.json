@@ -1,0 +1,76 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 5,
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vital-001",
+        "code": {
+          "coding": [
+            { "system": "http://loinc.org", "code": "85354-9", "display": "Blood Pressure" }
+          ]
+        },
+        "valueQuantity": { "value": 138, "unit": "mmHg" },
+        "component": [
+          {
+            "code": { "coding": [{ "code": "8480-6", "display": "Systolic" }] },
+            "valueQuantity": { "value": 138, "unit": "mmHg" }
+          },
+          {
+            "code": { "coding": [{ "code": "8462-4", "display": "Diastolic" }] },
+            "valueQuantity": { "value": 82, "unit": "mmHg" }
+          }
+        ],
+        "effectiveDateTime": "2025-01-15T08:30:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vital-002",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "8867-4", "display": "Heart Rate" }]
+        },
+        "valueQuantity": { "value": 76, "unit": "bpm" },
+        "effectiveDateTime": "2025-01-15T08:30:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vital-003",
+        "code": {
+          "coding": [
+            { "system": "http://loinc.org", "code": "8310-5", "display": "Body Temperature" }
+          ]
+        },
+        "valueQuantity": { "value": 98.4, "unit": "degF" },
+        "effectiveDateTime": "2025-01-15T08:30:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vital-004",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "2708-6", "display": "SpO2" }]
+        },
+        "valueQuantity": { "value": 96, "unit": "%" },
+        "effectiveDateTime": "2025-01-15T08:30:00Z"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "vital-005",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "29463-7", "display": "Body Weight" }]
+        },
+        "valueQuantity": { "value": 154, "unit": "lbs" },
+        "effectiveDateTime": "2025-01-15T08:30:00Z"
+      }
+    }
+  ]
+}
