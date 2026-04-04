@@ -1,0 +1,7 @@
+{
+  "app": "npx tsx bin/careprep-infra.ts",
+  "context": {
+    "@aws-cdk/core:stackRelativeExports": true,
+    "@aws-cdk/aws-ecs:arnFormatIncludesClusterName": true
+  }
+}

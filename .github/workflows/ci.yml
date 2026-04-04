@@ -9,6 +9,9 @@ on:
 env:
   NODE_VERSION: "22"
 
+# Block PR merge when any required job fails.
+# Configure branch protection rule on main to require "ci-gate" status.
+
 jobs:
   lint-typecheck-test:
     name: Lint, Typecheck & Test
@@ -37,6 +40,20 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  # Single required status check — add "ci-gate" to branch protection rules.
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [lint-typecheck-test]
+    steps:
+      - name: Check results
+        run: |
+          if [ "${{ needs.lint-typecheck-test.result }}" != "success" ]; then
+            echo "::error::lint-typecheck-test failed"
+            exit 1
+          fi
 
   lighthouse:
     name: Lighthouse CI Bundle Size

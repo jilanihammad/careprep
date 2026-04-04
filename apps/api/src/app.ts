@@ -19,6 +19,8 @@ import { llmModule } from "./modules/llm/index.js";
 import { buildReadinessModule } from "./modules/readiness/index.js";
 import { buildSummaryModule } from "./modules/summary/index.js";
 import { buildSessionModule } from "./modules/session/index.js";
+import { buildAnalyticsModule } from "./modules/analytics/index.js";
+import { buildBillingModule } from "./modules/billing/index.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -83,6 +85,14 @@ export function buildApp() {
       prefix: "/api/v1",
     });
   });
+
+  // Analytics & Telemetry module — async telemetry writes, analytics queries
+  app.register(async (scope) => {
+    await scope.register(buildAnalyticsModule(authenticatePlugin), { prefix: "/api/v1" });
+  });
+
+  // Billing module — Stripe checkout, portal, webhooks, feature gating
+  app.register(buildBillingModule(authenticatePlugin), { prefix: "/api/v1" });
 
   return app;
 }

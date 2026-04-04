@@ -1,0 +1,76 @@
+name: Database Migrations
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: "Target environment (staging | production)"
+  workflow_dispatch:
+    inputs:
+      environment:
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  id-token: write # GitHub OIDC — no static AWS keys
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  NODE_VERSION: "22"
+
+jobs:
+  migrate:
+    name: Run migrations (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Fetch database URL from Secrets Manager
+        id: db-url
+        run: |
+          SECRET_JSON=$(aws secretsmanager get-secret-value \
+            --secret-id "careprep/${{ inputs.environment }}/db-credentials" \
+            --query SecretString --output text)
+          DB_USER=$(echo "$SECRET_JSON" | jq -r '.username')
+          DB_PASS=$(echo "$SECRET_JSON" | jq -r '.password')
+          DB_HOST=$(echo "$SECRET_JSON" | jq -r '.host // empty')
+          if [ -z "$DB_HOST" ]; then
+            echo "::error::host not found in secret — set it after initial RDS deploy"
+            exit 1
+          fi
+          echo "::add-mask::$DB_PASS"
+          echo "DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@${DB_HOST}:5432/careprep?sslmode=require" >> "$GITHUB_OUTPUT"
+
+      - name: Run Prisma migrations
+        env:
+          DATABASE_URL: ${{ steps.db-url.outputs.DATABASE_URL }}
+        run: pnpm --filter @careprep/db exec prisma migrate deploy
+
+      - name: Verify migration status
+        env:
+          DATABASE_URL: ${{ steps.db-url.outputs.DATABASE_URL }}
+        run: pnpm --filter @careprep/db exec prisma migrate status
