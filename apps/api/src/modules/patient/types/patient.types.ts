@@ -18,16 +18,23 @@ export interface PatientOutput {
 /** Assembled patient context for the pre-call screen. */
 export interface PatientContext {
   demographics: PatientOutput;
-  medications: EhrPlaceholder;
-  vitals: EhrPlaceholder;
-  labs: EhrPlaceholder;
-  allergies: EhrPlaceholder;
+  medications: EhrSection;
+  vitals: EhrSection;
+  labs: EhrSection;
+  allergies: EhrSection;
   status: "complete" | "partial";
 }
 
-/** Placeholder for future EHR integration data sections. */
-export interface EhrPlaceholder {
+/** EHR data section — either connected with real data or a placeholder. */
+export interface EhrSection {
   source: "ehr";
+  status: "connected" | "not_connected";
+  items: unknown[];
+  lastRefreshed: string | null;
+}
+
+/** Placeholder for when EHR integration is not wired. */
+export interface EhrPlaceholder extends EhrSection {
   status: "not_connected";
   items: never[];
   lastRefreshed: null;

@@ -16,7 +16,13 @@ export function buildPatientModule(
   return async (app) => {
     // --- DI Wiring (ONLY place services are instantiated) ---
     const patientRepo = new PatientRepository(prisma);
-    const patientService = new PatientService(patientRepo);
+
+    // Inject ehrService from app decorations if available (decorated by ehrModule)
+    const ehrProvider = "ehrService" in app ? app.ehrService : undefined;
+
+    const patientService = new PatientService(patientRepo, {
+      ehrProvider: ehrProvider ?? undefined,
+    });
     const controller = new PatientController(patientService);
 
     // Routes

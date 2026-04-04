@@ -49,11 +49,15 @@ export function buildSessionModule(
     // Inject llmService from app decorations if available (decorated by llmModule)
     const llmService = "llmService" in app ? app.llmService : undefined;
 
+    // Inject questionSelectionService from app decorations (decorated by questionBankModule)
+    const questionBank =
+      "questionSelectionService" in app ? app.questionSelectionService : undefined;
+
     const checklistEngine = new ChecklistEngineService(
       emergencyCheck,
       merger,
       autoPopulate,
-      null, // questionBank — wired when question-bank module decorates the app
+      questionBank ?? null,
       llmService ?? null,
     );
 

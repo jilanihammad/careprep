@@ -40,4 +40,7 @@ export interface ISessionRepository {
   ): Promise<Session>;
 
   findByPatient(patientId: string, facilityId: string): Promise<Session[]>;
+
+  /** Resolve complaint category code from its ID. Returns null if not found. */
+  findCategoryCode(categoryId: string): Promise<string | null>;
 }

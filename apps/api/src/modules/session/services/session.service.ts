@@ -68,11 +68,15 @@ export class SessionService implements ISessionService {
     const session = await this.requireSession(id, facilityId);
     this.requireStatus(session, "IN_PROGRESS");
 
+    // Resolve complaint category code from the DB (e.g. "OTHER", "CHEST_PAIN")
+    const selectCategoryCode =
+      (await this.repo.findCategoryCode(input.complaintCategoryId)) ?? "OTHER";
+
     // Re-generate checklist with the updated complaint category (includes emergency check)
     const result = await this.checklistEngine.generate({
       sessionId: id,
       facilityId,
-      complaintCategory: input.complaintCategoryId,
+      complaintCategory: selectCategoryCode,
       chiefComplaintText: session.chiefComplaintText,
       mode: session.mode,
       priority: session.priority,
@@ -119,10 +123,13 @@ export class SessionService implements ISessionService {
       return this.toOutput(session);
     }
 
+    // Resolve complaint category code from the DB (e.g. "OTHER", "CHEST_PAIN")
+    const categoryCode = (await this.repo.findCategoryCode(session.complaintCategoryId)) ?? "OTHER";
+
     const result = await this.checklistEngine.generate({
       sessionId: id,
       facilityId,
-      complaintCategory: session.chiefComplaintText,
+      complaintCategory: categoryCode,
       chiefComplaintText: session.chiefComplaintText,
       mode: session.mode,
       priority: session.priority,

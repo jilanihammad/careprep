@@ -12,6 +12,7 @@ import type { IPatientRepository } from "../interfaces/patient-repository.interf
 import type {
   PatientOutput,
   PatientContext,
+  EhrSection,
   SearchResult,
   BulkCreateResult,
 } from "../types/patient.types.js";
@@ -39,9 +40,23 @@ const CATEGORY_SECTIONS: Record<
   default: ["medications", "vitals", "labs", "allergies"],
 };
 
+/** Minimal interface for EHR data fetching — decoupled from the EHR module. */
+export interface EHRProvider {
+  fetchAll(query: {
+    facilityId: string;
+    patientId: string;
+  }): Promise<
+    Record<
+      string,
+      { ok: boolean; envelope?: { data: unknown; meta: { fetchedAt: string } }; error?: string }
+    >
+  >;
+}
+
 export interface PatientServiceOptions {
   defaultLimit?: number;
   maxLimit?: number;
+  ehrProvider?: EHRProvider;
 }
 
 /**
@@ -57,6 +72,7 @@ export interface PatientServiceOptions {
 export class PatientService implements IPatientService {
   private readonly defaultLimit: number;
   private readonly maxLimit: number;
+  private readonly ehrProvider: EHRProvider | null;
 
   constructor(
     private readonly repo: IPatientRepository,
@@ -64,6 +80,7 @@ export class PatientService implements IPatientService {
   ) {
     this.defaultLimit = options?.defaultLimit ?? DEFAULT_LIMIT_VALUE;
     this.maxLimit = options?.maxLimit ?? MAX_LIMIT_VALUE;
+    this.ehrProvider = options?.ehrProvider ?? null;
   }
 
   async getById(id: string, facilityId: string): Promise<PatientOutput> {
@@ -195,9 +212,12 @@ export class PatientService implements IPatientService {
     const category = options?.complaintCategory ?? "default";
     const sections = CATEGORY_SECTIONS[category] ?? CATEGORY_SECTIONS["default"]!;
 
-    // Wrap EHR calls in a 3s timeout. Currently returns placeholders but the
-    // timeout will apply once real EHR adapters are wired in.
-    const ehrCall = buildEhrSections(sections);
+    // Use EHR provider when available, otherwise return placeholders.
+    // Wrap all EHR calls in a 3s timeout to prevent slow adapters from blocking.
+    const ehrCall = this.ehrProvider
+      ? this.fetchEhrSections(facilityId, id, sections)
+      : buildEhrSections(sections);
+
     const ehrResult = await Promise.race([
       ehrCall,
       timeoutAfter<Partial<Omit<PatientContext, "demographics" | "status">>>(EHR_TIMEOUT_MS),
@@ -214,6 +234,44 @@ export class PatientService implements IPatientService {
       allergies: resolved.allergies ?? buildEhrPlaceholder(),
       status: timedOut ? ("partial" as const) : ("complete" as const),
     };
+  }
+
+  /**
+   * Fetches EHR data via the injected provider and maps results into
+   * the patient context section format.
+   */
+  private async fetchEhrSections(
+    facilityId: string,
+    patientId: string,
+    sections: readonly (keyof Omit<PatientContext, "demographics" | "status">)[],
+  ): Promise<Partial<Omit<PatientContext, "demographics" | "status">>> {
+    if (!this.ehrProvider) return buildEhrSections(sections);
+
+    try {
+      const ehrData = await this.ehrProvider.fetchAll({ facilityId, patientId });
+      const result: Partial<Omit<PatientContext, "demographics" | "status">> = {};
+
+      for (const section of sections) {
+        const resource = ehrData[section];
+        if (resource?.ok && resource.envelope) {
+          const items = Array.isArray(resource.envelope.data)
+            ? resource.envelope.data
+            : [resource.envelope.data];
+          result[section] = {
+            source: "ehr" as const,
+            status: "connected" as const,
+            items,
+            lastRefreshed: resource.envelope.meta.fetchedAt,
+          } satisfies EhrSection;
+        } else {
+          result[section] = buildEhrPlaceholder();
+        }
+      }
+      return result;
+    } catch {
+      // Fallback to placeholders if EHR fetch fails entirely
+      return buildEhrSections(sections);
+    }
   }
 
   private clampLimit(limit?: number): number {

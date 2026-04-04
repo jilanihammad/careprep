@@ -59,18 +59,20 @@ export function buildApp() {
   const authenticatePlugin = buildAuthenticatePlugin(jwtService, tokenDenylist);
   app.register(buildAuditModule(authenticatePlugin), { prefix: "/api/v1/audit" });
 
+  // Question bank module — must register BEFORE session so decorations are available.
+  // Registered at root (no prefix) so questionSelectionService decoration is visible
+  // to child scopes. The module applies its own /api/v1 prefix to routes internally.
+  app.register(questionBankModule);
+
+  // LLM orchestration module — must register BEFORE session so decorations are available
+  app.register(llmModule);
+
   // PHI rate limit — applies to patient and session routes (60/min/user)
   app.register(async (scope) => {
     await scope.register(phiRateLimit);
     await scope.register(buildPatientModule(authenticatePlugin), { prefix: "/api/v1" });
     await scope.register(buildSessionModule(authenticatePlugin), { prefix: "/api/v1" });
   });
-
-  // Question bank module
-  app.register(questionBankModule, { prefix: "/api/v1" });
-
-  // LLM orchestration module
-  app.register(llmModule);
 
   // Readiness module — deterministic evaluation, no LLM
   app.register(async (scope) => {

@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import fp from "fastify-plugin";
 import { prisma } from "@careprep/db";
 import { QuestionBankRepository } from "./repositories/question-bank.repository.js";
 import { QuestionBankService } from "./services/question-bank.service.js";
@@ -11,7 +12,11 @@ import { JwtService } from "../auth/services/jwt.service.js";
 import { InMemoryTokenDenylist } from "../../plugins/token-denylist.js";
 import { globalEventBus } from "../../events/event-bus.js";
 
-export const questionBankModule: FastifyPluginAsync = async (app) => {
+/**
+ * Wrapped with fastify-plugin to break encapsulation so the
+ * questionSelectionService decoration propagates to sibling scopes.
+ */
+const questionBankModulePlugin: FastifyPluginAsync = async (app) => {
   // --- DI Wiring ---
   const jwtSecret = process.env.JWT_SECRET ?? "dev-secret-change-me";
   const jwtService = new JwtService({ secret: jwtSecret });
@@ -26,6 +31,9 @@ export const questionBankModule: FastifyPluginAsync = async (app) => {
   const selectionService = new QuestionSelectionService(repo);
   const governanceService = new GovernanceService(repo, globalEventBus);
 
+  // Decorate so other modules (e.g. session) can access questionSelectionService
+  app.decorate("questionSelectionService", selectionService);
+
   // Controller
   const controller = new QuestionBankController(
     questionBankService,
@@ -33,6 +41,20 @@ export const questionBankModule: FastifyPluginAsync = async (app) => {
     governanceService,
   );
 
-  // Routes
-  await app.register(buildQuestionBankRoutes(controller, authenticatePlugin));
+  // Routes — apply /api/v1 prefix here since this module registers at root
+  // to allow its decorations to propagate to sibling scopes.
+  await app.register(buildQuestionBankRoutes(controller, authenticatePlugin), {
+    prefix: "/api/v1",
+  });
 };
+
+export const questionBankModule = fp(questionBankModulePlugin, {
+  name: "question-bank-module",
+});
+
+// Fastify type augmentation
+declare module "fastify" {
+  interface FastifyInstance {
+    questionSelectionService: QuestionSelectionService;
+  }
+}

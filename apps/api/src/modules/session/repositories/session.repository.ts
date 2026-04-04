@@ -106,4 +106,12 @@ export class SessionRepository implements ISessionRepository {
       orderBy: { createdAt: "desc" },
     });
   }
+
+  async findCategoryCode(categoryId: string): Promise<string | null> {
+    const category = await this.db.complaintCategory.findUnique({
+      where: { id: categoryId },
+      select: { code: true },
+    });
+    return category?.code ?? null;
+  }
 }

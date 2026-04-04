@@ -51,6 +51,7 @@ function buildMockRepo(): ISessionRepository {
     create: vi.fn(),
     update: vi.fn(),
     findByPatient: vi.fn(),
+    findCategoryCode: vi.fn().mockResolvedValue("OTHER"),
   };
 }
 
