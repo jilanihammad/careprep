@@ -144,13 +144,22 @@ importers:
 
   packages/db:
     dependencies:
+      "@careprep/shared":
+        specifier: workspace:*
+        version: link:../shared
       "@prisma/client":
         specifier: ^6.6.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
     devDependencies:
       "@careprep/config":
         specifier: workspace:*
         version: link:../config
+      eslint:
+        specifier: ^9.22.0
+        version: 9.39.4(jiti@2.6.1)
       prisma:
         specifier: ^6.6.0
         version: 6.19.3(typescript@5.9.3)
@@ -160,6 +169,9 @@ importers:
       typescript:
         specifier: ^5.8.0
         version: 5.9.3
+      vitest:
+        specifier: ^3.1.0
+        version: 3.2.4(@types/node@22.19.17)(jiti@2.6.1)(jsdom@29.0.1)(tsx@4.21.0)(yaml@2.8.3)
 
   packages/shared:
     dependencies:

@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearchPostgres"]
 }
 
 datasource db {
@@ -7,4 +8,224 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Foundation placeholder — real schema defined in Database bead (hq-fvm8s)
+// ---------------------
+// Enums
+// ---------------------
+
+enum UserRole {
+  NURSE
+  CHARGE_NURSE
+  FACILITY_ADMIN
+  SUPER_ADMIN
+}
+
+enum PatientStatus {
+  ACTIVE
+  DISCHARGED
+  TRANSFERRED
+}
+
+enum SessionMode {
+  RAPID
+  FULL
+}
+
+enum SessionPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  READY
+  COMPLETED
+  ABANDONED
+}
+
+enum SubscriptionTier {
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum AnswerType {
+  FREE_TEXT
+  NUMERIC
+  YES_NO
+  MULTI_SELECT
+  TIMESTAMP
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ---------------------
+// Models
+// ---------------------
+
+model Organization {
+  id               String           @id @default(uuid()) @db.Uuid
+  name             String
+  address          String
+  externalOrgId    String?
+  subscriptionTier SubscriptionTier
+  stripeCustomerId String?
+  settings         Json             @default("{}")
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  userFacilities   UserFacility[]
+  patients         Patient[]
+  sessions         Session[]
+  questionBankItems QuestionBankItem[]
+  subscription     Subscription?
+}
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique
+  name           String
+  role           UserRole
+  externalUserId String?
+  mfaEnabled     Boolean   @default(false)
+  lastLogin      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  userFacilities UserFacility[]
+  sessions       Session[]
+  auditLogs      AuditLog[]
+}
+
+model UserFacility {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  facilityId String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  user     User         @relation(fields: [userId], references: [id])
+  facility Organization @relation(fields: [facilityId], references: [id])
+
+  @@unique([userId, facilityId])
+}
+
+model Patient {
+  id                  String        @id @default(uuid()) @db.Uuid
+  facilityId          String        @db.Uuid
+  externalPatientId   String?
+  mrn                 String
+  nameEncrypted       String
+  dobEncrypted        String
+  allergiesEncrypted  String?
+  codeStatusEncrypted String?
+  roomNumber          String?
+  roomUpdatedAt       DateTime?
+  status              PatientStatus @default(ACTIVE)
+  deletedAt           DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  facility Organization @relation(fields: [facilityId], references: [id])
+  sessions Session[]
+
+  @@unique([facilityId, mrn])
+  @@index([facilityId])
+}
+
+model ComplaintCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  label     String
+  isActive  Boolean  @default(true)
+  sortOrder Int
+  createdAt DateTime @default(now())
+
+  sessions Session[]
+}
+
+model Session {
+  id                  String          @id @default(uuid()) @db.Uuid
+  userId              String          @db.Uuid
+  patientId           String          @db.Uuid
+  facilityId          String          @db.Uuid
+  complaintCategoryId String          @db.Uuid
+  chiefComplaintText  String
+  mode                SessionMode
+  priority            SessionPriority @default(ROUTINE)
+  status              SessionStatus   @default(IN_PROGRESS)
+  checklistJson       Json?
+  responsesJson       Json?
+  readinessJson       Json?
+  summaryText         String?
+  handoffText         String?
+  promptVersion       String?
+  providerMetadata    Json?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  completedAt         DateTime?
+  durationSeconds     Int?
+
+  user              User              @relation(fields: [userId], references: [id])
+  patient           Patient           @relation(fields: [patientId], references: [id])
+  facility          Organization      @relation(fields: [facilityId], references: [id])
+  complaintCategory ComplaintCategory @relation(fields: [complaintCategoryId], references: [id])
+
+  @@index([facilityId])
+  @@index([userId, createdAt])
+  @@index([patientId])
+}
+
+model QuestionBankItem {
+  id               String       @id @default(uuid()) @db.Uuid
+  facilityId       String?      @db.Uuid
+  category         String
+  questionText     String
+  answerType       AnswerType
+  units            String?
+  importanceWeight Float        @default(0.5)
+  applicableModes  SessionMode[]
+  isRequired       Boolean      @default(false)
+  isActive         Boolean      @default(true)
+  isLlmSuggested   Boolean      @default(false)
+  reviewStatus     ReviewStatus @default(PENDING)
+  version          Int          @default(1)
+  createdBy        String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  facility Organization? @relation(fields: [facilityId], references: [id])
+
+  @@index([facilityId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  action      String
+  entityType  String
+  entityId    String
+  ipAddress   String?
+  timestamp   DateTime @default(now())
+  detailsJson Json?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId, timestamp])
+}
+
+model Subscription {
+  id                   String           @id @default(uuid()) @db.Uuid
+  facilityId           String           @unique @db.Uuid
+  stripeSubscriptionId String
+  tier                 SubscriptionTier
+  status               String
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+
+  facility Organization @relation(fields: [facilityId], references: [id])
+}

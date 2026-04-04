@@ -11,15 +11,25 @@
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "studio": "prisma studio",
+    "seed": "tsx prisma/seed.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.6.0"
+    "@careprep/shared": "workspace:*",
+    "@prisma/client": "^6.6.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@careprep/config": "workspace:*",
+    "eslint": "^9.22.0",
     "prisma": "^6.6.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
   }
 }

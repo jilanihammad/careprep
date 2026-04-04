@@ -11,4 +11,33 @@ export const prisma =
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 export { PrismaClient };
-export type { Prisma } from "@prisma/client";
+export { Prisma } from "@prisma/client";
+
+// Re-export all generated model types
+export type {
+  Organization,
+  User,
+  UserFacility,
+  Patient,
+  ComplaintCategory,
+  Session,
+  QuestionBankItem,
+  AuditLog,
+  Subscription,
+} from "@prisma/client";
+
+// Re-export enums
+export {
+  UserRole,
+  PatientStatus,
+  SessionMode,
+  SessionPriority,
+  SessionStatus,
+  SubscriptionTier,
+  AnswerType,
+  ReviewStatus,
+} from "@prisma/client";
+
+// Middleware / extensions
+export { tenantScopeExtension } from "./middleware/tenant-scope.js";
+export { jsonbValidationExtension } from "./middleware/jsonb-validation.js";
