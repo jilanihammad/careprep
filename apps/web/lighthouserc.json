@@ -1,0 +1,19 @@
+{
+  "ci": {
+    "collect": {
+      "staticDistDir": ".next",
+      "url": ["http://localhost:3000/"],
+      "startServerCommand": "pnpm start",
+      "startServerReadyPattern": "Ready"
+    },
+    "assert": {
+      "assertions": {
+        "resource-summary:script:size": ["error", { "maxNumericValue": 512000 }],
+        "resource-summary:total:size": ["warning", { "maxNumericValue": 1048576 }]
+      }
+    },
+    "upload": {
+      "target": "temporary-public-storage"
+    }
+  }
+}

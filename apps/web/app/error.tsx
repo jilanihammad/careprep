@@ -10,7 +10,8 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Unhandled error:", error);
+    // TODO: Replace with error reporting service (e.g. Sentry) in HIPAA bead (hq-uw2nm)
+    reportError(error);
   }, [error]);
 
   return (
