@@ -37,6 +37,13 @@ const adminNavItems: NavItem[] = [
 
 const ADMIN_ROLES = new Set(["FACILITY_ADMIN", "SUPER_ADMIN"]);
 
+const ROLE_LABELS: Record<string, string> = {
+  NURSE: "Nurse",
+  CHARGE_NURSE: "Charge Nurse",
+  FACILITY_ADMIN: "Facility Admin",
+  SUPER_ADMIN: "Super Admin",
+};
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
@@ -109,11 +116,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {!collapsed && (
           <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-              {user?.role ?? "User"}
+              {user?.role ? (ROLE_LABELS[user.role] ?? user.role) : "User"}
             </p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Facility: {user?.fid ?? "---"}
-            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">Sunrise Senior Living</p>
           </div>
         )}
 

@@ -63,7 +63,10 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   if (isLoading || !session) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <Spinner size="lg" />
+        <div className="text-center">
+          <Spinner size="lg" />
+          <p className="mt-3 text-sm text-gray-400 dark:text-gray-500">Loading checklist...</p>
+        </div>
       </div>
     );
   }
@@ -125,14 +128,16 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
                 ? `Saved at ${new Date(store.lastSavedAt).toLocaleTimeString()}`
                 : ""}
           </p>
-          <Button
-            variant="primary"
-            onClick={() => router.push(`/sessions/${sessionId}/summary`)}
-            disabled={!readiness.ready}
-            className="min-h-[2.75rem]"
-          >
-            View Summary
-          </Button>
+          <div title={readiness.ready ? undefined : "Complete all required fields to view summary"}>
+            <Button
+              variant="primary"
+              onClick={() => router.push(`/sessions/${sessionId}/summary`)}
+              disabled={!readiness.ready}
+              className="min-h-[2.75rem]"
+            >
+              View Summary
+            </Button>
+          </div>
         </div>
       </div>
     </ErrorBoundary>
