@@ -18,6 +18,7 @@ import {
 import { useAuth } from "@/providers/auth-provider";
 import { DarkModeToggle } from "@/components/dark-mode-toggle";
 import { ConnectionBanner } from "@/components/connection-banner";
+import { IdleWarningModal } from "@/components/idle-warning-modal";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -210,6 +211,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           );
         })}
       </nav>
+
+      <IdleWarningModal />
     </div>
   );
 }

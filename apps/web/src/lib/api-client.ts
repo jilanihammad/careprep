@@ -1,48 +1,74 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
-interface TokenStore {
-  accessToken: string | null;
-  refreshToken: string | null;
+/** In-memory access token (HIPAA: never localStorage) */
+let accessToken: string | null = null;
+
+/** Refresh mutex to prevent concurrent refresh races */
+let refreshPromise: Promise<boolean> | null = null;
+
+const SESSION_COOKIE = "careprep_session";
+const REFRESH_KEY = "careprep_rt";
+
+function setSessionCookie(token: string) {
+  // Store JWT in cookie for middleware role-checking (admin routes).
+  // On production: Secure flag is added. Cookie is not HttpOnly (set by JS).
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${SESSION_COOKIE}=${token}; path=/; SameSite=Strict${secure}`;
 }
 
-/** In-memory token storage (HIPAA: never localStorage) */
-const tokens: TokenStore = {
-  accessToken: null,
-  refreshToken: null,
-};
+function clearSessionCookie() {
+  document.cookie = `${SESSION_COOKIE}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+}
 
 export function setTokens(access: string, refresh: string) {
-  tokens.accessToken = access;
-  tokens.refreshToken = refresh;
+  accessToken = access;
+  sessionStorage.setItem(REFRESH_KEY, refresh);
+  setSessionCookie(access);
 }
 
 export function clearTokens() {
-  tokens.accessToken = null;
-  tokens.refreshToken = null;
+  accessToken = null;
+  sessionStorage.removeItem(REFRESH_KEY);
+  clearSessionCookie();
 }
 
 export function getAccessToken(): string | null {
-  return tokens.accessToken;
+  return accessToken;
+}
+
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return sessionStorage.getItem(REFRESH_KEY);
 }
 
 async function refreshTokens(): Promise<boolean> {
-  if (!tokens.refreshToken) return false;
+  // Mutex: if a refresh is already in-flight, wait for it
+  if (refreshPromise) return refreshPromise;
 
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-    });
+  const rt = getRefreshToken();
+  if (!rt) return false;
 
-    if (!res.ok) return false;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
 
-    const data = (await res.json()) as { accessToken: string; refreshToken: string };
-    setTokens(data.accessToken, data.refreshToken);
-    return true;
-  } catch {
-    return false;
-  }
+      if (!res.ok) return false;
+
+      const data = (await res.json()) as { accessToken: string; refreshToken: string };
+      setTokens(data.accessToken, data.refreshToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
 /**
@@ -53,17 +79,17 @@ export async function apiClient<T = unknown>(path: string, init: RequestInit = {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
 
-  if (tokens.accessToken) {
-    headers.set("Authorization", `Bearer ${tokens.accessToken}`);
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
   let res = await fetch(url, { ...init, headers });
 
   // If 401, try refreshing and retry once
-  if (res.status === 401 && tokens.refreshToken) {
+  if (res.status === 401) {
     const refreshed = await refreshTokens();
     if (refreshed) {
-      headers.set("Authorization", `Bearer ${tokens.accessToken}`);
+      headers.set("Authorization", `Bearer ${accessToken}`);
       res = await fetch(url, { ...init, headers });
     }
   }

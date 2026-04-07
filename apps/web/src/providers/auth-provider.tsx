@@ -9,10 +9,17 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { apiClient, setTokens, clearTokens, getAccessToken } from "@/lib/api-client";
+import {
+  apiClient,
+  setTokens,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+} from "@/lib/api-client";
 
 const IDLE_WARNING_MS = 29 * 60 * 1000; // 29 minutes
 const IDLE_LOGOUT_MS = 30 * 60 * 1000; // 30 minutes
+const ACTIVITY_THROTTLE_MS = 30 * 1000; // 30 seconds
 
 interface AuthUser {
   sub: string;
@@ -33,6 +40,15 @@ type LoginResult = { success: true } | { requiresMfa: true; mfaToken: string } |
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function parseJwtPayload(token: string): AuthUser | null {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1] ?? ""));
+    return { sub: payload.sub, role: payload.role, fid: payload.fid };
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -40,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const logoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const throttleRef = useRef<boolean>(false);
 
   const clearIdleTimers = useCallback(() => {
     if (warningTimerRef.current) {
@@ -55,13 +73,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     clearIdleTimers();
     setShowIdleWarning(false);
-    try {
-      await apiClient("/api/v1/auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ refreshToken: "" }),
-      });
-    } catch {
-      // Best effort
+    // Fix: send actual refresh token, not empty string
+    const rt = getRefreshToken();
+    if (rt) {
+      try {
+        await apiClient("/api/v1/auth/logout", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken: rt }),
+        });
+      } catch {
+        // Best effort
+      }
     }
     clearTokens();
     setUser(null);
@@ -70,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resetIdleTimers = useCallback(() => {
     clearIdleTimers();
     setShowIdleWarning(false);
+    lastActivityRef.current = Date.now();
 
     warningTimerRef.current = setTimeout(() => {
       setShowIdleWarning(true);
@@ -80,12 +103,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, IDLE_LOGOUT_MS);
   }, [clearIdleTimers, logout]);
 
-  const dismissIdleWarning = useCallback(() => {
+  const dismissIdleWarning = useCallback(async () => {
     setShowIdleWarning(false);
+    // Refresh the token since it's likely expired at 29+ minutes
+    const rt = getRefreshToken();
+    if (rt) {
+      try {
+        const data = await apiClient<{ accessToken: string; refreshToken: string }>(
+          "/api/v1/auth/refresh",
+          { method: "POST", body: JSON.stringify({ refreshToken: rt }) },
+        );
+        setTokens(data.accessToken, data.refreshToken);
+      } catch {
+        // If refresh fails, logout
+        void logout();
+        return;
+      }
+    }
     resetIdleTimers();
-  }, [resetIdleTimers]);
+  }, [resetIdleTimers, logout]);
 
-  // Track user activity for idle detection
+  // Track user activity with throttle
   useEffect(() => {
     if (!user) {
       clearIdleTimers();
@@ -95,6 +133,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const activityEvents = ["mousemove", "keydown", "touchstart", "click"] as const;
 
     const handleActivity = () => {
+      if (throttleRef.current) return;
+      throttleRef.current = true;
+      setTimeout(() => { throttleRef.current = false; }, ACTIVITY_THROTTLE_MS);
       resetIdleTimers();
     };
 
@@ -102,7 +143,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.addEventListener(event, handleActivity, { passive: true });
     }
 
-    // Start timers immediately when user is authenticated
     resetIdleTimers();
 
     return () => {
@@ -113,18 +153,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user, resetIdleTimers, clearIdleTimers]);
 
-  // On mount, check if we have a valid token (in-memory only)
+  // Visibility change heartbeat — handles iPad sleep/wake
   useEffect(() => {
-    const token = getAccessToken();
-    if (token) {
-      try {
-        const payload = JSON.parse(atob(token.split(".")[1] ?? ""));
-        setUser({ sub: payload.sub, role: payload.role, fid: payload.fid });
-      } catch {
-        clearTokens();
+    if (!user) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const elapsed = Date.now() - lastActivityRef.current;
+
+      if (elapsed >= IDLE_LOGOUT_MS) {
+        void logout();
+      } else if (elapsed >= IDLE_WARNING_MS) {
+        setShowIdleWarning(true);
+        // Adjust logout timer for remaining time
+        clearIdleTimers();
+        const remaining = IDLE_LOGOUT_MS - elapsed;
+        logoutTimerRef.current = setTimeout(() => void logout(), remaining);
       }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [user, logout, clearIdleTimers]);
+
+  // On mount: try to hydrate session from sessionStorage refresh token
+  useEffect(() => {
+    async function hydrate() {
+      // First check in-memory token
+      const token = getAccessToken();
+      if (token) {
+        const parsed = parseJwtPayload(token);
+        if (parsed) {
+          setUser(parsed);
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      // No in-memory token — try refresh from sessionStorage
+      const rt = getRefreshToken();
+      if (rt) {
+        try {
+          const data = await apiClient<{ accessToken: string; refreshToken: string }>(
+            "/api/v1/auth/refresh",
+            { method: "POST", body: JSON.stringify({ refreshToken: rt }) },
+          );
+          setTokens(data.accessToken, data.refreshToken);
+          const parsed = parseJwtPayload(data.accessToken);
+          if (parsed) {
+            setUser(parsed);
+            setIsLoading(false);
+            return;
+          }
+        } catch {
+          clearTokens();
+        }
+      }
+
+      setIsLoading(false);
     }
-    setIsLoading(false);
+
+    void hydrate();
   }, []);
 
   const login = useCallback(
@@ -146,8 +235,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (data.accessToken && data.refreshToken) {
           setTokens(data.accessToken, data.refreshToken);
-          const payload = JSON.parse(atob(data.accessToken.split(".")[1] ?? ""));
-          setUser({ sub: payload.sub, role: payload.role, fid: payload.fid });
+          const parsed = parseJwtPayload(data.accessToken);
+          if (parsed) setUser(parsed);
           return { success: true };
         }
 

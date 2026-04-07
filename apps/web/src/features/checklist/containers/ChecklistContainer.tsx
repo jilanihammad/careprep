@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/hooks/use-autosave";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAuth } from "@/providers/auth-provider";
 import { ChecklistHeader } from "../components/ChecklistHeader";
 import { ChecklistSection } from "../components/ChecklistSection";
@@ -46,6 +47,18 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
 
   // Trailing-edge debounced autosave (fires 2s after last change)
   useAutosave(store.responses, handleSave, 2000);
+
+  // Warn before navigating away with unsaved changes
+  useUnsavedChanges(store.dirty);
+
+  // Flush save on unmount to prevent data loss during route changes
+  useEffect(() => {
+    return () => {
+      if (store.dirty && store.sessionId) {
+        void handleSave();
+      }
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleResponseChange = useCallback(
     (questionId: string, value: unknown) => {
