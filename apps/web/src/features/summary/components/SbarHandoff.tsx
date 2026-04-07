@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SbarHandoffProps } from "../types/summary.types";
 
@@ -56,24 +56,35 @@ export function SbarHandoff({
             Read each section to the on-call physician
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCopyAll}
-          className="shrink-0 gap-1.5"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              Copied!
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              Copy All
-            </>
-          )}
-        </Button>
+        <div className="flex shrink-0 gap-2 no-print">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            className="gap-1.5"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopyAll}
+            className="gap-1.5"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                Copied!
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy All
+              </>
+            )}
+          </Button>
+        </div>
       </div>
       <SbarBlock label="Situation" content={situation} />
       <SbarBlock label="Background" content={background} />

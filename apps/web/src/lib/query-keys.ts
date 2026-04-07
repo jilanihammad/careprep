@@ -38,6 +38,7 @@ export const queryKeys = {
     all: ["sessions"] as const,
     detail: (sessionId: string) => ["sessions", "detail", sessionId] as const,
     byPatient: (patientId: string) => ["sessions", "patient", patientId] as const,
+    byStatus: (status: string) => ["sessions", "byStatus", status] as const,
   },
 
   admin: {

@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { useSessions } from "@/features/checklist/hooks/useSessions";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
+import { formatDate } from "@/lib/format-date";
 
 export default function SummariesPage() {
   const { data: sessions, isLoading } = useSessions({ status: "completed" });
@@ -67,7 +68,7 @@ export default function SummariesPage() {
                   <Badge variant="success">Completed</Badge>
                   {session.completedAt && (
                     <span className="text-xs text-[hsl(var(--muted-foreground))]">
-                      {new Date(session.completedAt).toLocaleDateString()}
+                      {formatDate(session.completedAt)}
                     </span>
                   )}
                 </div>

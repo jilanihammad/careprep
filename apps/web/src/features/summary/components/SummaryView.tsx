@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDateTime } from "@/lib/format-date";
 import type { SummaryViewProps } from "../types/summary.types";
 
 const SECTION_ACCENTS: Record<string, string> = {
@@ -47,7 +48,7 @@ export function SummaryView({
             {status === "final" ? "Final" : "Draft"}
           </Badge>
           <span className="text-xs text-[hsl(var(--muted-foreground))]">
-            Generated {new Date(generatedAt).toLocaleString()}
+            Generated {formatDateTime(generatedAt)}
           </span>
         </div>
       </div>

@@ -15,7 +15,7 @@ export function useSessions(options?: { status?: string }) {
   const statusParam = options?.status ? `?status=${options.status}` : "";
 
   return useQuery({
-    queryKey: [...queryKeys.sessions.all, options?.status ?? "all"],
+    queryKey: queryKeys.sessions.byStatus(options?.status ?? "all"),
     queryFn: () => apiClient<Session[]>(`/api/v1/sessions${statusParam}`),
     staleTime: staleTimes.sessions,
   });
