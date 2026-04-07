@@ -74,7 +74,7 @@ describe("Badge", () => {
   it("renders with correct variant", () => {
     render(<Badge variant="success">Active</Badge>);
     const badge = screen.getByText("Active");
-    expect(badge.className).toContain("bg-green-100");
+    expect(badge.className).toContain("bg-emerald-100");
   });
 });
 

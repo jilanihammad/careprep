@@ -8,7 +8,8 @@ function PatientListSkeleton() {
       {Array.from({ length: 4 }).map((_, i) => (
         <div
           key={i}
-          className="h-20 animate-pulse rounded-lg border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800"
+          className="h-20 animate-pulse rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))]"
+          style={{ animationDelay: `${i * 75}ms` }}
         />
       ))}
       <span className="sr-only">Loading patients</span>
@@ -19,9 +20,13 @@ function PatientListSkeleton() {
 function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-      <Users className="h-12 w-12 text-gray-300 dark:text-gray-600" />
-      <p className="text-base font-medium text-gray-500 dark:text-gray-400">No patients found</p>
-      <p className="text-sm text-gray-400 dark:text-gray-500">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[hsl(var(--muted))]">
+        <Users className="h-7 w-7 text-[hsl(var(--muted-foreground))]" />
+      </div>
+      <p className="font-heading text-base font-semibold text-[hsl(var(--foreground))]">
+        No patients found
+      </p>
+      <p className="text-sm text-[hsl(var(--muted-foreground))]">
         Try adjusting your search or check back later.
       </p>
     </div>

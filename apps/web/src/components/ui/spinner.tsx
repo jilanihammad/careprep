@@ -20,8 +20,7 @@ function Spinner({ className, size = "md", ...props }: SpinnerProps) {
     >
       <div
         className={cn(
-          "animate-spin rounded-full border-gray-300 border-t-blue-600",
-          "dark:border-gray-600 dark:border-t-blue-400",
+          "animate-spin rounded-full border-[hsl(var(--border))] border-t-[hsl(var(--primary))]",
           sizeClasses[size],
         )}
       />

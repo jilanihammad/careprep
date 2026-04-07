@@ -64,7 +64,7 @@ export default function MfaPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-950">
+    <main className="flex min-h-screen items-center justify-center bg-[hsl(var(--background))] p-4">
       <Card className="w-full max-w-sm">
         <form ref={formRef} onSubmit={handleSubmit}>
           <CardHeader>

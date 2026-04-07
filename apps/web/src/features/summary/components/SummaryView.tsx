@@ -2,6 +2,13 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SummaryViewProps } from "../types/summary.types";
 
+const SECTION_ACCENTS: Record<string, string> = {
+  Situation: "border-l-4 border-l-blue-500",
+  Background: "border-l-4 border-l-amber-500",
+  Assessment: "border-l-4 border-l-emerald-500",
+  Recommendation: "border-l-4 border-l-violet-500",
+};
+
 interface SectionCardProps {
   title: string;
   content: string;
@@ -9,12 +16,12 @@ interface SectionCardProps {
 
 function SectionCard({ title, content }: SectionCardProps) {
   return (
-    <Card>
+    <Card className={SECTION_ACCENTS[title] ?? ""}>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">{content}</p>
+        <p className="text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">{content}</p>
       </CardContent>
     </Card>
   );
@@ -32,12 +39,14 @@ export function SummaryView({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">Pre-Call Summary</h2>
+        <h2 className="font-heading text-lg font-bold text-[hsl(var(--foreground))]">
+          Pre-Call Summary
+        </h2>
         <div className="flex items-center gap-2">
           <Badge variant={status === "final" ? "success" : "warning"}>
             {status === "final" ? "Final" : "Draft"}
           </Badge>
-          <span className="text-xs text-gray-400 dark:text-gray-500">
+          <span className="text-xs text-[hsl(var(--muted-foreground))]">
             Generated {new Date(generatedAt).toLocaleString()}
           </span>
         </div>
@@ -51,12 +60,12 @@ export function SummaryView({
       </div>
 
       {nurseRecommendation && (
-        <Card className="border-blue-200 dark:border-blue-800">
+        <Card className="border-l-4 border-l-clinical">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Nurse Recommendation</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+            <p className="text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">
               {nurseRecommendation}
             </p>
           </CardContent>

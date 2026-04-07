@@ -38,7 +38,7 @@ export function ChecklistQuestion({
   return (
     <div className="space-y-2 py-3">
       <div className="flex items-start gap-2">
-        <label htmlFor={`q-${id}`} className="text-sm font-medium text-gray-900 dark:text-gray-100">
+        <label htmlFor={`q-${id}`} className="text-sm font-medium text-[hsl(var(--foreground))]">
           {text}
           {required && <span className="ml-1 text-red-500">*</span>}
         </label>
@@ -82,7 +82,7 @@ export function ChecklistQuestion({
             checked={effectiveValue === true}
             onCheckedChange={(checked) => handleChange(checked === true)}
           />
-          <label htmlFor={`q-${id}`} className="text-sm text-gray-700 dark:text-gray-300">
+          <label htmlFor={`q-${id}`} className="text-sm text-[hsl(var(--muted-foreground))]">
             Yes
           </label>
         </div>
@@ -99,7 +99,7 @@ export function ChecklistQuestion({
               <RadioGroupItem value={option} id={`q-${id}-${option}`} />
               <label
                 htmlFor={`q-${id}-${option}`}
-                className="text-sm text-gray-700 dark:text-gray-300"
+                className="text-sm text-[hsl(var(--muted-foreground))]"
               >
                 {option}
               </label>
@@ -127,7 +127,7 @@ export function ChecklistQuestion({
                 />
                 <label
                   htmlFor={`q-${id}-${option}`}
-                  className="text-sm text-gray-700 dark:text-gray-300"
+                  className="text-sm text-[hsl(var(--muted-foreground))]"
                 >
                   {option}
                 </label>

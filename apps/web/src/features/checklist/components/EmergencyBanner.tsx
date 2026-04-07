@@ -8,11 +8,13 @@ export function EmergencyBanner({ visible, onAcknowledge }: EmergencyBannerProps
   return (
     <div
       role="alert"
-      className="flex items-center gap-3 rounded-lg border border-red-300 bg-red-50 p-4 dark:border-red-800 dark:bg-red-950/50"
+      className="flex items-center gap-3 rounded-xl border border-red-300 bg-red-50 p-4 shadow-sm dark:border-red-800 dark:bg-red-950/30"
     >
-      <AlertTriangle className="h-6 w-6 shrink-0 text-red-600 dark:text-red-400" />
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 dark:bg-red-900/50">
+        <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400" />
+      </div>
       <div className="flex-1">
-        <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+        <p className="font-heading text-sm font-semibold text-red-800 dark:text-red-200">
           Emergency protocol triggered
         </p>
         <p className="text-sm text-red-700 dark:text-red-300">
@@ -23,7 +25,7 @@ export function EmergencyBanner({ visible, onAcknowledge }: EmergencyBannerProps
         variant="destructive"
         size="sm"
         onClick={onAcknowledge}
-        className="min-h-[2.75rem] min-w-[2.75rem] shrink-0"
+        className="shrink-0"
       >
         Acknowledge
       </Button>
