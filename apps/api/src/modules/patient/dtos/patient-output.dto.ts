@@ -9,7 +9,10 @@ import type { PatientOutput } from "../types/patient.types.js";
  * at the database layer. By the time this mapper runs, the encrypted fields
  * already contain plaintext values.
  */
-export function toPatientOutput(row: Patient): PatientOutput {
+export function toPatientOutput(
+  row: Patient,
+  activeSessionId?: string | null,
+): PatientOutput {
   return {
     id: row.id,
     facilityId: row.facilityId,
@@ -20,6 +23,7 @@ export function toPatientOutput(row: Patient): PatientOutput {
     codeStatus: row.codeStatusEncrypted ?? null,
     roomNumber: row.roomNumber ?? null,
     status: row.status,
+    activeSessionId: activeSessionId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -1,6 +1,8 @@
 import type { FastifyRequest, FastifyReply } from "fastify";
 import { ValidationError, ForbiddenError } from "@careprep/shared";
+import type { PatientListItem } from "@careprep/shared";
 import type { IPatientService } from "./interfaces/patient-service.interface.js";
+import type { PatientOutput } from "./types/patient.types.js";
 import { createPatientSchema } from "./dtos/create-patient.dto.js";
 import { updatePatientSchema } from "./dtos/update-patient.dto.js";
 import { patientSearchSchema } from "./dtos/patient-search.dto.js";
@@ -31,7 +33,13 @@ export class PatientController {
       limit,
       includeAll,
     });
-    await reply.send(result);
+
+    // Return in the format the frontend expects: { patients, nextCursor, total }
+    await reply.send({
+      patients: result.items.map(toPatientListItem),
+      nextCursor: result.nextCursor,
+      total: result.total,
+    });
   }
 
   /** GET /patients/:id */
@@ -149,4 +157,33 @@ function assertFacilityAccess(request: FastifyRequest, facilityId: string): void
   if (request.user.role !== "SUPER_ADMIN" && request.user.fid !== facilityId) {
     throw new ForbiddenError("Access denied for this facility");
   }
+}
+
+/**
+ * Maps PatientOutput to PatientListItem for the frontend.
+ * Splits the single `name` field into firstName/lastName,
+ * maps roomNumber -> room, includes activeSessionId.
+ */
+function toPatientListItem(output: PatientOutput): PatientListItem {
+  // Name is stored as "enc:First_Last" in demo seed, or "First Last" / "First_Last"
+  const rawName = output.name.replace(/^enc:/, "");
+  const parts = rawName.includes("_") ? rawName.split("_") : rawName.split(" ");
+  const firstName = parts[0] ?? "";
+  const lastName = parts.slice(1).join(" ") || "";
+
+  const statusMap: Record<string, PatientListItem["status"]> = {
+    ACTIVE: "active",
+    DISCHARGED: "discharged",
+    TRANSFERRED: "transferred",
+  };
+
+  return {
+    id: output.id,
+    mrn: output.mrn,
+    firstName,
+    lastName,
+    room: output.roomNumber ?? "",
+    status: statusMap[output.status] ?? "active",
+    activeSessionId: output.activeSessionId,
+  };
 }

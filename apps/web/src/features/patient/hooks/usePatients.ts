@@ -1,3 +1,5 @@
+"use client";
+
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { queryKeys, staleTimes } from "@/lib/query-keys";
@@ -5,6 +7,8 @@ import type { PatientListItem } from "@careprep/shared";
 
 interface PatientsResponse {
   patients: PatientListItem[];
+  nextCursor: string | null;
+  total: number;
 }
 
 export function usePatients(facilityId: string | undefined) {

@@ -21,9 +21,18 @@ export interface UpdateResponseInput {
   skipped?: boolean;
 }
 
+export interface ListByPatientOptions {
+  statuses?: string[];
+}
+
 export interface ISessionService {
   create(input: CreateSessionInput): Promise<SessionOutput>;
   getById(id: string, facilityId: string): Promise<SessionOutput>;
+  listByPatient(
+    patientId: string,
+    facilityId: string,
+    options?: ListByPatientOptions,
+  ): Promise<SessionOutput[]>;
   selectComplaint(
     id: string,
     facilityId: string,

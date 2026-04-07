@@ -28,6 +28,10 @@ export function buildSessionRoutes(
       UserRole.SUPER_ADMIN,
     ]);
 
+    app.get("/sessions", { preHandler: nurseAndAbove }, (req, reply) =>
+      controller.list(req, reply),
+    );
+
     app.post("/sessions", { preHandler: nurseAndAbove }, (req, reply) =>
       controller.create(req, reply),
     );

@@ -107,6 +107,48 @@ export class SessionRepository implements ISessionRepository {
     });
   }
 
+  async findByPatientWithStatus(
+    patientId: string,
+    facilityId: string,
+    statuses: string[],
+  ): Promise<Session[]> {
+    return this.db.session.findMany({
+      where: {
+        patientId,
+        facilityId,
+        status: { in: statuses as Session["status"][] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async findActiveSessionIds(
+    facilityId: string,
+    patientIds: string[],
+  ): Promise<Map<string, string>> {
+    if (patientIds.length === 0) return new Map();
+
+    // Get the most recent IN_PROGRESS or READY session per patient
+    const sessions = await this.db.session.findMany({
+      where: {
+        facilityId,
+        patientId: { in: patientIds },
+        status: { in: ["IN_PROGRESS", "READY"] },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, patientId: true },
+    });
+
+    // First match per patient wins (ordered by createdAt desc)
+    const map = new Map<string, string>();
+    for (const s of sessions) {
+      if (!map.has(s.patientId)) {
+        map.set(s.patientId, s.id);
+      }
+    }
+    return map;
+  }
+
   async findCategoryCode(categoryId: string): Promise<string | null> {
     const category = await this.db.complaintCategory.findUnique({
       where: { id: categoryId },

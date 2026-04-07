@@ -4,6 +4,7 @@ import { PatientRepository } from "./repositories/patient.repository.js";
 import { PatientService } from "./services/patient.service.js";
 import { PatientController } from "./patient.controller.js";
 import { buildPatientRoutes } from "./patient.routes.js";
+import { SessionRepository } from "../session/repositories/session.repository.js";
 import type { buildAuthenticatePlugin } from "../../plugins/authenticate.js";
 
 /**
@@ -17,11 +18,15 @@ export function buildPatientModule(
     // --- DI Wiring (ONLY place services are instantiated) ---
     const patientRepo = new PatientRepository(prisma);
 
+    // Session lookup for activeSessionId enrichment on patient list
+    const sessionRepo = new SessionRepository(prisma);
+
     // Inject ehrService from app decorations if available (decorated by ehrModule)
     const ehrProvider = "ehrService" in app ? app.ehrService : undefined;
 
     const patientService = new PatientService(patientRepo, {
       ehrProvider: ehrProvider ?? undefined,
+      sessionLookup: sessionRepo,
     });
     const controller = new PatientController(patientService);
 

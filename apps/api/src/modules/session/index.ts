@@ -70,8 +70,24 @@ export function buildSessionModule(
       defaultComplaintCategoryId,
     );
 
+    // Patient info lookup for session enrichment
+    const patientLookup = {
+      async getPatientInfo(patientId: string, facilityId: string) {
+        const patient = await prisma.patient.findFirst({
+          where: { id: patientId, facilityId },
+          select: { nameEncrypted: true, roomNumber: true, mrn: true },
+        });
+        if (!patient) return null;
+        return {
+          name: patient.nameEncrypted,
+          room: patient.roomNumber ?? "",
+          mrn: patient.mrn,
+        };
+      },
+    };
+
     // Controller
-    const controller = new SessionController(sessionService);
+    const controller = new SessionController(sessionService, patientLookup);
 
     // Routes
     await app.register(buildSessionRoutes(controller, authenticatePlugin));

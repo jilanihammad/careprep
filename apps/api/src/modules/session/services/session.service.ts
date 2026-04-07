@@ -5,6 +5,7 @@ import type {
   CreateSessionInput,
   SelectComplaintInput,
   UpdateResponseInput,
+  ListByPatientOptions,
 } from "../interfaces/session-service.interface.js";
 import type { ISessionRepository } from "../interfaces/session-repository.interface.js";
 import type { IChecklistEngine } from "../interfaces/checklist-engine.interface.js";
@@ -58,6 +59,17 @@ export class SessionService implements ISessionService {
     const session = await this.repo.findById(id, facilityId);
     if (!session) throw new NotFoundError("Session", id);
     return this.toOutput(session);
+  }
+
+  async listByPatient(
+    patientId: string,
+    facilityId: string,
+    options?: ListByPatientOptions,
+  ): Promise<SessionOutput[]> {
+    const sessions = options?.statuses
+      ? await this.repo.findByPatientWithStatus(patientId, facilityId, options.statuses)
+      : await this.repo.findByPatient(patientId, facilityId);
+    return sessions.map((s) => this.toOutput(s));
   }
 
   async selectComplaint(

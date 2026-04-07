@@ -885,6 +885,213 @@ async function main() {
     }
   }
 
+  // 7. Sessions — 3 clinically realistic demo sessions for 3 of 5 patients
+  // Deterministic UUIDs for idempotent seeding
+  const SESSION_IDS = {
+    alice: "00000000-0000-4000-a000-000000000101",
+    robert: "00000000-0000-4000-a000-000000000102",
+    maria: "00000000-0000-4000-a000-000000000103",
+  };
+
+  // Look up patient IDs (seeded above, keyed by MRN)
+  const alicePatient = await prisma.patient.findFirst({ where: { mrn: "MRN-10001", facilityId: org.id } });
+  const robertPatient = await prisma.patient.findFirst({ where: { mrn: "MRN-10002", facilityId: org.id } });
+  const mariaPatient = await prisma.patient.findFirst({ where: { mrn: "MRN-10003", facilityId: org.id } });
+
+  // Look up complaint category IDs
+  const sobCategory = await prisma.complaintCategory.findFirst({ where: { code: "SHORTNESS_OF_BREATH" } });
+  const fallCategory = await prisma.complaintCategory.findFirst({ where: { code: "FALL" } });
+  const feverCategory = await prisma.complaintCategory.findFirst({ where: { code: "FEVER" } });
+
+  if (alicePatient && robertPatient && mariaPatient && sobCategory && fallCategory && feverCategory) {
+    const nurseId = "00000000-0000-4000-a000-000000000010"; // Dana Reeves
+
+    // --- Session 1: Alice Johnson — Shortness of Breath (IN_PROGRESS, partial checklist) ---
+    await prisma.session.upsert({
+      where: { id: SESSION_IDS.alice },
+      update: {},
+      create: {
+        id: SESSION_IDS.alice,
+        userId: nurseId,
+        patientId: alicePatient.id,
+        facilityId: org.id,
+        complaintCategoryId: sobCategory.id,
+        chiefComplaintText: "New-onset shortness of breath, started ~2 hours ago",
+        mode: "FULL",
+        priority: "URGENT",
+        status: "IN_PROGRESS",
+        checklistJson: {
+          schema_version: 1,
+          generatedAt: new Date().toISOString(),
+          source: "deterministic",
+          sections: [
+            {
+              id: "sec-sob-1",
+              title: "Respiratory Assessment",
+              questions: [
+                { id: "q-sob-onset", text: "When did the shortness of breath begin?", type: "TIMESTAMP", required: true, source: "required" },
+                { id: "q-sob-spo2", text: "Current oxygen saturation (SpO2)?", type: "NUMERIC", required: true, source: "required" },
+                { id: "q-sob-o2", text: "Is the resident on supplemental oxygen?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-sob-rr", text: "Current respiratory rate?", type: "NUMERIC", required: true, source: "required" },
+                { id: "q-sob-exertion", text: "Is the dyspnea worse with exertion or at rest?", type: "FREE_TEXT", required: false, source: "llm" },
+                { id: "q-sob-cough", text: "Any associated cough or wheezing?", type: "YES_NO", required: false, source: "llm" },
+              ],
+            },
+          ],
+        },
+        responsesJson: {
+          schema_version: 1,
+          answers: {
+            "q-sob-onset": { value: "Approximately 2 hours ago, around 2230", answeredAt: new Date().toISOString() },
+            "q-sob-spo2": { value: 89, answeredAt: new Date().toISOString() },
+            "q-sob-o2": { value: false, answeredAt: new Date().toISOString() },
+          },
+        },
+        readinessJson: {
+          ready: false,
+          score: 3,
+          maxScore: 6,
+          missingRequired: ["Current respiratory rate"],
+          flags: [
+            { type: "LOW_SPO2", message: "SpO2 below 90% — consider supplemental oxygen", severity: "high" },
+          ],
+        },
+        providerMetadata: { version: 1, idempotencyKey: "seed-alice-sob" },
+      },
+    });
+
+    // --- Session 2: Robert Smith — Fall with Head Strike (READY, all required fields filled) ---
+    await prisma.session.upsert({
+      where: { id: SESSION_IDS.robert },
+      update: {},
+      create: {
+        id: SESSION_IDS.robert,
+        userId: nurseId,
+        patientId: robertPatient.id,
+        facilityId: org.id,
+        complaintCategoryId: fallCategory.id,
+        chiefComplaintText: "Witnessed fall in hallway, struck head on floor",
+        mode: "FULL",
+        priority: "URGENT",
+        status: "READY",
+        checklistJson: {
+          schema_version: 1,
+          generatedAt: new Date().toISOString(),
+          source: "deterministic",
+          sections: [
+            {
+              id: "sec-fall-1",
+              title: "Fall Assessment",
+              questions: [
+                { id: "q-fall-witnessed", text: "Was the fall witnessed?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-fall-mechanism", text: "Describe mechanism of fall", type: "FREE_TEXT", required: false, source: "llm" },
+                { id: "q-fall-head", text: "Did the resident hit their head?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-fall-loc", text: "Any loss of consciousness?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-fall-anticoag", text: "Is the resident on anticoagulants?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-fall-injury", text: "Any visible injury, swelling, or deformity?", type: "FREE_TEXT", required: false, source: "llm" },
+              ],
+            },
+          ],
+        },
+        responsesJson: {
+          schema_version: 1,
+          answers: {
+            "q-fall-witnessed": { value: true, answeredAt: new Date().toISOString() },
+            "q-fall-mechanism": { value: "Resident was ambulating in hallway with walker, lost balance and fell forward. Walker slid to the right. Resident struck forehead on linoleum floor.", answeredAt: new Date().toISOString() },
+            "q-fall-head": { value: true, answeredAt: new Date().toISOString() },
+            "q-fall-loc": { value: false, answeredAt: new Date().toISOString() },
+            "q-fall-anticoag": { value: true, answeredAt: new Date().toISOString() },
+            "q-fall-injury": { value: "2cm laceration on right forehead, actively bleeding. Small hematoma forming. No deformity noted. Resident alert and oriented x3.", answeredAt: new Date().toISOString() },
+          },
+        },
+        readinessJson: {
+          ready: true,
+          score: 6,
+          maxScore: 6,
+          missingRequired: [],
+          flags: [
+            { type: "HEAD_STRIKE", message: "Head strike reported — monitor for neurological changes", severity: "high" },
+            { type: "ANTICOAGULANT", message: "Resident on anticoagulants — increased bleeding risk", severity: "critical" },
+          ],
+        },
+        providerMetadata: { version: 1, idempotencyKey: "seed-robert-fall" },
+      },
+    });
+
+    // --- Session 3: Maria Garcia — Fever/UTI (COMPLETED, summary + SBAR) ---
+    await prisma.session.upsert({
+      where: { id: SESSION_IDS.maria },
+      update: {},
+      create: {
+        id: SESSION_IDS.maria,
+        userId: nurseId,
+        patientId: mariaPatient.id,
+        facilityId: org.id,
+        complaintCategoryId: feverCategory.id,
+        chiefComplaintText: "Fever of 101.4°F with urinary symptoms",
+        mode: "FULL",
+        priority: "ROUTINE",
+        status: "COMPLETED",
+        completedAt: new Date(),
+        durationSeconds: 420,
+        checklistJson: {
+          schema_version: 1,
+          generatedAt: new Date().toISOString(),
+          source: "deterministic",
+          sections: [
+            {
+              id: "sec-fever-1",
+              title: "Fever Assessment",
+              questions: [
+                { id: "q-fever-temp", text: "Current temperature reading?", type: "NUMERIC", required: true, source: "required" },
+                { id: "q-fever-onset", text: "When was the fever first noted?", type: "TIMESTAMP", required: true, source: "required" },
+                { id: "q-fever-antipyretic", text: "Has an antipyretic been administered?", type: "YES_NO", required: true, source: "required" },
+                { id: "q-fever-chills", text: "Any associated chills or rigors?", type: "YES_NO", required: false, source: "llm" },
+                { id: "q-fever-abx", text: "Any recent antibiotic use?", type: "YES_NO", required: false, source: "llm" },
+                { id: "q-fever-source", text: "Any signs of localized infection (wound, urinary, respiratory)?", type: "FREE_TEXT", required: false, source: "llm" },
+              ],
+            },
+          ],
+        },
+        responsesJson: {
+          schema_version: 1,
+          answers: {
+            "q-fever-temp": { value: 101.4, answeredAt: new Date().toISOString() },
+            "q-fever-onset": { value: "First noted at 2100 during evening med pass", answeredAt: new Date().toISOString() },
+            "q-fever-antipyretic": { value: true, answeredAt: new Date().toISOString() },
+            "q-fever-chills": { value: true, answeredAt: new Date().toISOString() },
+            "q-fever-abx": { value: false, answeredAt: new Date().toISOString() },
+            "q-fever-source": { value: "Resident reports dysuria and increased frequency since yesterday. Urine appears cloudy. No wound concerns. Lungs clear on auscultation.", answeredAt: new Date().toISOString() },
+          },
+        },
+        readinessJson: {
+          ready: true,
+          score: 6,
+          maxScore: 6,
+          missingRequired: [],
+          flags: [],
+        },
+        summaryText: "Mrs. Garcia is a 80-year-old female presenting with new-onset fever of 101.4°F first noted at 2100 during evening med pass. She reports dysuria and increased urinary frequency since yesterday with cloudy urine. Chills present. Acetaminophen 650mg administered at 2115. No recent antibiotic use. Lungs clear, no wound concerns. Clinical picture is consistent with possible urinary tract infection.",
+        handoffText: `**SITUATION**
+I am calling about Maria Garcia in room 103A. She is a 80-year-old female with a new fever of 101.4°F and urinary symptoms concerning for UTI.
+
+**BACKGROUND**
+Mrs. Garcia has a history of recurrent UTIs. She has not been on recent antibiotics. Her baseline temperature is 97.8°F. Current vitals: T 101.4°F, HR 92, BP 138/82, RR 18, SpO2 96% on room air.
+
+**ASSESSMENT**
+I believe Mrs. Garcia has a urinary tract infection based on her fever, dysuria, increased frequency, and cloudy urine. She is hemodynamically stable but uncomfortable with chills.
+
+**RECOMMENDATION**
+I would like to request a urinalysis with culture and sensitivity, and ask if you would like to start empiric antibiotics. Acetaminophen 650mg was given at 2115 with plan to recheck temperature in 2 hours.`,
+        providerMetadata: { version: 1, idempotencyKey: "seed-maria-fever" },
+      },
+    });
+
+    console.log("  Sessions seeded (3 of 5 patients)");
+  } else {
+    console.warn("  Skipped session seeding — missing patient or category references");
+  }
+
   console.log("Seed complete.");
 }
 

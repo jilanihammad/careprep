@@ -53,10 +53,19 @@ export interface EHRProvider {
   >;
 }
 
+/** Lookup function to find active session IDs by patient. */
+export interface ActiveSessionLookup {
+  findActiveSessionIds(
+    facilityId: string,
+    patientIds: string[],
+  ): Promise<Map<string, string>>;
+}
+
 export interface PatientServiceOptions {
   defaultLimit?: number;
   maxLimit?: number;
   ehrProvider?: EHRProvider;
+  sessionLookup?: ActiveSessionLookup;
 }
 
 /**
@@ -73,6 +82,7 @@ export class PatientService implements IPatientService {
   private readonly defaultLimit: number;
   private readonly maxLimit: number;
   private readonly ehrProvider: EHRProvider | null;
+  private readonly sessionLookup: ActiveSessionLookup | null;
 
   constructor(
     private readonly repo: IPatientRepository,
@@ -81,6 +91,7 @@ export class PatientService implements IPatientService {
     this.defaultLimit = options?.defaultLimit ?? DEFAULT_LIMIT_VALUE;
     this.maxLimit = options?.maxLimit ?? MAX_LIMIT_VALUE;
     this.ehrProvider = options?.ehrProvider ?? null;
+    this.sessionLookup = options?.sessionLookup ?? null;
   }
 
   async getById(id: string, facilityId: string): Promise<PatientOutput> {
@@ -105,8 +116,17 @@ export class PatientService implements IPatientService {
     const lastItem = page[page.length - 1];
     const nextCursor = hasNext && lastItem ? lastItem.id : null;
 
+    // Enrich with active session IDs if session lookup is available
+    let sessionMap = new Map<string, string>();
+    if (this.sessionLookup && page.length > 0) {
+      sessionMap = await this.sessionLookup.findActiveSessionIds(
+        input.facilityId,
+        page.map((p) => p.id),
+      );
+    }
+
     return {
-      items: page.map(toPatientOutput),
+      items: page.map((p) => toPatientOutput(p, sessionMap.get(p.id))),
       nextCursor,
       total,
     };
@@ -128,7 +148,7 @@ export class PatientService implements IPatientService {
     const nextCursor = hasNext && lastSearchItem ? lastSearchItem.id : null;
 
     return {
-      items: page.map(toPatientOutput),
+      items: page.map((p) => toPatientOutput(p)),
       nextCursor,
       total,
     };

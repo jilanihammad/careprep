@@ -28,6 +28,7 @@ export type {
 
 // Domain types
 export type { Patient, PatientListItem } from "./types/patient.types.js";
+export { mapQuestionType, resolveStatusAlias } from "./types/session.types.js";
 export type {
   AnswerType,
   ChecklistQuestion,
@@ -40,5 +41,6 @@ export type {
   ReadinessState,
   Session,
   SessionStatus,
+  SessionStatusAlias,
 } from "./types/session.types.js";
 export type { SBARSection, SBARSummary, SummaryOutput } from "./types/summary.types.js";

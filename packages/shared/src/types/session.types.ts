@@ -2,6 +2,20 @@
 
 export type AnswerType = "text" | "number" | "boolean" | "select" | "multi-select";
 
+/** Maps backend question types (Prisma AnswerType) to frontend display types. */
+const QUESTION_TYPE_MAP: Record<string, AnswerType> = {
+  FREE_TEXT: "text",
+  NUMERIC: "number",
+  YES_NO: "boolean",
+  MULTI_SELECT: "multi-select",
+  TIMESTAMP: "text",
+};
+
+/** Convert a backend answer type to its frontend display type. */
+export function mapQuestionType(backendType: string): AnswerType {
+  return QUESTION_TYPE_MAP[backendType] ?? "text";
+}
+
 export interface ChecklistQuestion {
   id: string;
   text: string;
@@ -51,17 +65,43 @@ export interface ReadinessState {
   flags: ReadinessFlag[];
 }
 
-export type SessionStatus = "active" | "completed" | "expired";
+/** Canonical session statuses — matches Prisma SessionStatus enum. */
+export type SessionStatus = "IN_PROGRESS" | "READY" | "COMPLETED" | "ABANDONED";
+
+/**
+ * Status aliases accepted as query parameters.
+ * "active" maps to IN_PROGRESS + READY at query time.
+ */
+export type SessionStatusAlias = "active";
+
+/** Map query alias to canonical statuses. */
+export function resolveStatusAlias(alias: string): SessionStatus[] {
+  if (alias === "active") return ["IN_PROGRESS", "READY"];
+  if (alias === "completed") return ["COMPLETED"];
+  return [alias as SessionStatus];
+}
 
 export interface Session {
   id: string;
   patientId: string;
   facilityId: string;
-  complaint: string;
+  userId: string;
+  complaintCategoryId: string;
+  chiefComplaintText: string;
   status: SessionStatus;
   mode: "RAPID" | "FULL";
+  priority: "ROUTINE" | "URGENT" | "STAT";
   checklist: ChecklistItem | null;
   responses: SessionResponses | null;
+  readiness: ReadinessState | null;
+  summaryText: string | null;
+  handoffText: string | null;
+  version: number;
   createdAt: string;
   updatedAt: string;
+  completedAt: string | null;
+  /** Enriched patient info for display — populated by list/detail endpoints. */
+  patientName?: string;
+  patientRoom?: string;
+  patientMrn?: string;
 }

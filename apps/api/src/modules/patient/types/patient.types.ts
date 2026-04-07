@@ -11,6 +11,7 @@ export interface PatientOutput {
   codeStatus: string | null;
   roomNumber: string | null;
   status: PatientStatus;
+  activeSessionId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

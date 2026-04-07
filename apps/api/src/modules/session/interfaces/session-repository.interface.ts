@@ -41,6 +41,19 @@ export interface ISessionRepository {
 
   findByPatient(patientId: string, facilityId: string): Promise<Session[]>;
 
+  /** Find sessions by patient and facility, filtered by status(es). */
+  findByPatientWithStatus(
+    patientId: string,
+    facilityId: string,
+    statuses: string[],
+  ): Promise<Session[]>;
+
+  /** Find the most recent active session ID for each patient in a facility. */
+  findActiveSessionIds(
+    facilityId: string,
+    patientIds: string[],
+  ): Promise<Map<string, string>>;
+
   /** Resolve complaint category code from its ID. Returns null if not found. */
   findCategoryCode(categoryId: string): Promise<string | null>;
 }

@@ -78,10 +78,10 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
     <ErrorBoundary>
       <div className="space-y-6">
         <ChecklistHeader
-          complaint={session.complaint}
-          patientName={`Patient ${session.patientId}`}
-          room="--"
-          mrn="--"
+          complaint={session.chiefComplaintText}
+          patientName={session.patientName ?? `Patient ${session.patientId.slice(0, 8)}`}
+          room={session.patientRoom ?? "--"}
+          mrn={session.patientMrn ?? "--"}
           hasEmergency={hasEmergency}
         />
 

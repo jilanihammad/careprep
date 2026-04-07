@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { resolveStatusAlias } from "@careprep/shared";
 import { SessionService } from "../services/session.service.js";
 import { StateMachineService } from "../services/state-machine.service.js";
 import { EmergencyCheckService } from "../services/emergency-check.service.js";
@@ -51,6 +52,8 @@ function buildMockRepo(): ISessionRepository {
     create: vi.fn(),
     update: vi.fn(),
     findByPatient: vi.fn(),
+    findByPatientWithStatus: vi.fn(),
+    findActiveSessionIds: vi.fn().mockResolvedValue(new Map()),
     findCategoryCode: vi.fn().mockResolvedValue("OTHER"),
   };
 }
@@ -502,6 +505,74 @@ describe("ChecklistEngineService — emergency handling", () => {
     const emergencySection = result.sections.find((s) => s.title === "Emergency Assessment");
     expect(emergencySection).toBeDefined();
     expect(emergencySection!.questions.length).toBeGreaterThan(0);
+  });
+});
+
+// ============================
+// Session List (new endpoint)
+// ============================
+describe("SessionService — listByPatient", () => {
+  let service: SessionService;
+  let repo: ISessionRepository;
+
+  beforeEach(() => {
+    repo = buildMockRepo();
+    const stateMachine = new StateMachineService();
+    const engine = buildChecklistEngine();
+    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
+  });
+
+  it("returns all sessions for a patient when no status filter", async () => {
+    const sessions = [
+      makeSession({ id: "s1", status: "IN_PROGRESS" }),
+      makeSession({ id: "s2", status: "COMPLETED" as SessionStatus }),
+    ];
+    vi.mocked(repo.findByPatient).mockResolvedValue(sessions);
+
+    const result = await service.listByPatient("pat-001", "fac-001");
+    expect(result).toHaveLength(2);
+    expect(repo.findByPatient).toHaveBeenCalledWith("pat-001", "fac-001");
+  });
+
+  it("filters sessions by status when statuses provided", async () => {
+    const sessions = [makeSession({ id: "s1", status: "IN_PROGRESS" })];
+    vi.mocked(repo.findByPatientWithStatus).mockResolvedValue(sessions);
+
+    const result = await service.listByPatient("pat-001", "fac-001", {
+      statuses: ["IN_PROGRESS", "READY"],
+    });
+    expect(result).toHaveLength(1);
+    expect(repo.findByPatientWithStatus).toHaveBeenCalledWith(
+      "pat-001",
+      "fac-001",
+      ["IN_PROGRESS", "READY"],
+    );
+  });
+
+  it("returns empty array when no sessions match", async () => {
+    vi.mocked(repo.findByPatientWithStatus).mockResolvedValue([]);
+
+    const result = await service.listByPatient("pat-001", "fac-001", {
+      statuses: ["IN_PROGRESS"],
+    });
+    expect(result).toHaveLength(0);
+  });
+});
+
+// ============================
+// Status Alias Resolution
+// ============================
+describe("resolveStatusAlias", () => {
+  it("maps 'active' to IN_PROGRESS and READY", () => {
+    expect(resolveStatusAlias("active")).toEqual(["IN_PROGRESS", "READY"]);
+  });
+
+  it("maps 'completed' to COMPLETED", () => {
+    expect(resolveStatusAlias("completed")).toEqual(["COMPLETED"]);
+  });
+
+  it("passes through unknown values as-is", () => {
+    expect(resolveStatusAlias("ABANDONED")).toEqual(["ABANDONED"]);
   });
 });
 
