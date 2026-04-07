@@ -37,12 +37,21 @@ export function SbarHandoff({
 }: SbarHandoffProps) {
   const [copied, setCopied] = useState(false);
 
+  const [copyError, setCopyError] = useState(false);
+
   const handleCopyAll = useCallback(() => {
     const text = `SITUATION:\n${situation}\n\nBACKGROUND:\n${background}\n\nASSESSMENT:\n${assessment}\n\nRECOMMENDATION:\n${recommendation}`;
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setCopyError(false);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      () => {
+        setCopyError(true);
+        setTimeout(() => setCopyError(false), 3000);
+      },
+    );
   }, [situation, background, assessment, recommendation]);
 
   return (
@@ -77,6 +86,8 @@ export function SbarHandoff({
                 <Check className="h-3.5 w-3.5" />
                 Copied!
               </>
+            ) : copyError ? (
+              <span className="text-red-600 dark:text-red-400">Copy failed</span>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
