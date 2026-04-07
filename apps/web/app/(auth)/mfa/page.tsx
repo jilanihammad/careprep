@@ -55,7 +55,7 @@ export default function MfaPage() {
 
       setTokens(data.accessToken, data.refreshToken);
       sessionStorage.removeItem("mfaToken");
-      router.push("/");
+      router.push("/patients");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification failed");
     } finally {
