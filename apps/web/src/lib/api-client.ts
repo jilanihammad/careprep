@@ -9,11 +9,11 @@ let refreshPromise: Promise<boolean> | null = null;
 const SESSION_COOKIE = "careprep_session";
 const REFRESH_KEY = "careprep_rt";
 
-function setSessionCookie(token: string) {
-  // Store JWT in cookie for middleware role-checking (admin routes).
-  // On production: Secure flag is added. Cookie is not HttpOnly (set by JS).
+function setSessionCookie(role: string) {
+  // Store only the role in the cookie for middleware admin-route checking.
+  // No JWT, no user ID, no facility ID — just the role string.
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${SESSION_COOKIE}=${token}; path=/; SameSite=Strict${secure}`;
+  document.cookie = `${SESSION_COOKIE}=${role}; path=/; SameSite=Strict${secure}`;
 }
 
 function clearSessionCookie() {
@@ -23,7 +23,13 @@ function clearSessionCookie() {
 export function setTokens(access: string, refresh: string) {
   accessToken = access;
   sessionStorage.setItem(REFRESH_KEY, refresh);
-  setSessionCookie(access);
+  // Extract role from JWT for the cookie (no full JWT in cookie — HIPAA)
+  try {
+    const payload = JSON.parse(atob(access.split(".")[1] ?? "")) as { role?: string };
+    setSessionCookie(payload.role ?? "NURSE");
+  } catch {
+    setSessionCookie("NURSE");
+  }
 }
 
 export function clearTokens() {

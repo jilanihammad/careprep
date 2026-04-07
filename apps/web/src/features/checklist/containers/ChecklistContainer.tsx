@@ -23,7 +23,7 @@ interface ChecklistContainerProps {
 
 export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, onBeforeLogout } = useAuth();
   const { data: session, isLoading, error } = useSession(sessionId);
   const saveResponses = useSaveResponses();
   const store = useChecklistStore();
@@ -50,6 +50,15 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
 
   // Warn before navigating away with unsaved changes
   useUnsavedChanges(store.dirty);
+
+  // Register before-logout callback to flush unsaved data
+  useEffect(() => {
+    return onBeforeLogout(() => {
+      if (store.dirty && store.sessionId) {
+        void handleSave();
+      }
+    });
+  }, [onBeforeLogout, store.dirty, store.sessionId, handleSave]);
 
   // Flush save on unmount to prevent data loss during route changes
   useEffect(() => {

@@ -35,6 +35,8 @@ interface AuthContextValue {
   login: (email: string, password: string, facilityId: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   dismissIdleWarning: () => void;
+  /** Register a callback to run before logout (e.g., flush unsaved data). */
+  onBeforeLogout: (callback: () => Promise<void> | void) => () => void;
 }
 
 type LoginResult = { success: true } | { requiresMfa: true; mfaToken: string } | { error: string };
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
   const throttleRef = useRef<boolean>(false);
+  const beforeLogoutCallbacksRef = useRef<Set<() => Promise<void> | void>>(new Set());
 
   const clearIdleTimers = useCallback(() => {
     if (warningTimerRef.current) {
@@ -74,7 +77,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     clearIdleTimers();
     setShowIdleWarning(false);
-    // Fix: send actual refresh token, not empty string
+
+    // Run before-logout callbacks (e.g., flush unsaved checklist data)
+    for (const cb of beforeLogoutCallbacksRef.current) {
+      try { await cb(); } catch { /* best effort */ }
+    }
+
+    // Revoke refresh token server-side
     const rt = getRefreshToken();
     if (rt) {
       try {
@@ -249,9 +258,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const onBeforeLogout = useCallback((callback: () => Promise<void> | void) => {
+    beforeLogoutCallbacksRef.current.add(callback);
+    return () => { beforeLogoutCallbacksRef.current.delete(callback); };
+  }, []);
+
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, showIdleWarning, login, logout, dismissIdleWarning }}
+      value={{ user, isLoading, showIdleWarning, login, logout, dismissIdleWarning, onBeforeLogout }}
     >
       {children}
     </AuthContext.Provider>
