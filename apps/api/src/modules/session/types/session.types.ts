@@ -16,6 +16,7 @@ export interface SessionOutput {
   readiness: unknown | null;
   summaryText: string | null;
   handoffText: string | null;
+  isEmergency: boolean;
   version: number;
   createdAt: Date;
   updatedAt: Date;

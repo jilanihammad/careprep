@@ -76,16 +76,25 @@ export function ChecklistQuestion({
       )}
 
       {type === "boolean" && (
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id={`q-${id}`}
-            checked={effectiveValue === true}
-            onCheckedChange={(checked) => handleChange(checked === true)}
-          />
-          <label htmlFor={`q-${id}`} className="text-sm text-[hsl(var(--muted-foreground))]">
-            Yes
-          </label>
-        </div>
+        <RadioGroup
+          value={effectiveValue === true ? "yes" : effectiveValue === false ? "no" : ""}
+          onValueChange={(v) => handleChange(v === "yes")}
+          className="flex items-center gap-4"
+          aria-labelledby={`q-${id}`}
+        >
+          <div className="flex items-center gap-2">
+            <RadioGroupItem value="yes" id={`q-${id}-yes`} />
+            <label htmlFor={`q-${id}-yes`} className="text-sm text-[hsl(var(--muted-foreground))]">
+              Yes
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <RadioGroupItem value="no" id={`q-${id}-no`} />
+            <label htmlFor={`q-${id}-no`} className="text-sm text-[hsl(var(--muted-foreground))]">
+              No
+            </label>
+          </div>
+        </RadioGroup>
       )}
 
       {type === "select" && options && (

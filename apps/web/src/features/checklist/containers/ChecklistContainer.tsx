@@ -71,11 +71,7 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
     );
   }
 
-  // Detect emergency: check for questions with critical-sounding text
-  const hasEmergency =
-    session.checklist?.sections.some((s) =>
-      s.questions.some((q) => /emergency|critical|urgent/i.test(q.text)),
-    ) ?? false;
+  const hasEmergency = session.isEmergency ?? false;
 
   return (
     <ErrorBoundary>

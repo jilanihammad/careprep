@@ -216,6 +216,7 @@ function toSessionResponse(
     readiness: output.readiness as SharedSession["readiness"],
     summaryText: output.summaryText,
     handoffText: output.handoffText,
+    isEmergency: output.isEmergency,
     version: output.version,
     createdAt: output.createdAt.toISOString(),
     updatedAt: output.updatedAt.toISOString(),

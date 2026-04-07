@@ -294,6 +294,7 @@ export class SessionService implements ISessionService {
       readiness: session.readinessJson,
       summaryText: session.summaryText,
       handoffText: session.handoffText,
+      isEmergency: (meta.isEmergency as boolean) ?? false,
       version: (meta.version as number) ?? 1,
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,

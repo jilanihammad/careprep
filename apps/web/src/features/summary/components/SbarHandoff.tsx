@@ -1,3 +1,8 @@
+"use client";
+
+import { useState, useCallback } from "react";
+import { Copy, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { SbarHandoffProps } from "../types/summary.types";
 
 const SBAR_COLORS = {
@@ -30,15 +35,45 @@ export function SbarHandoff({
   assessment,
   recommendation,
 }: SbarHandoffProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyAll = useCallback(() => {
+    const text = `SITUATION:\n${situation}\n\nBACKGROUND:\n${background}\n\nASSESSMENT:\n${assessment}\n\nRECOMMENDATION:\n${recommendation}`;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }, [situation, background, assessment, recommendation]);
+
   return (
     <div className="mx-auto max-w-2xl space-y-5 overflow-y-auto">
-      <div className="mb-6">
-        <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
-          SBAR Verbal Handoff
-        </h1>
-        <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
-          Read each section to the on-call physician
-        </p>
+      <div className="mb-6 flex items-start justify-between">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
+            SBAR Verbal Handoff
+          </h1>
+          <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+            Read each section to the on-call physician
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleCopyAll}
+          className="shrink-0 gap-1.5"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5" />
+              Copied!
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" />
+              Copy All
+            </>
+          )}
+        </Button>
       </div>
       <SbarBlock label="Situation" content={situation} />
       <SbarBlock label="Background" content={background} />

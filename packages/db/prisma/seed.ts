@@ -1014,7 +1014,7 @@ async function main() {
             { type: "ANTICOAGULANT", message: "Resident on anticoagulants — increased bleeding risk", severity: "critical" },
           ],
         },
-        providerMetadata: { version: 1, idempotencyKey: "seed-robert-fall" },
+        providerMetadata: { version: 1, idempotencyKey: "seed-robert-fall", isEmergency: true },
       },
     });
 
