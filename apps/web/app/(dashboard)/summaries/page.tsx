@@ -12,25 +12,32 @@ export default function SummariesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+        <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
           Completed Summaries
         </h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
           Finished prep sessions with SBAR handoff summaries
         </p>
       </div>
 
       {isLoading ? (
         <div className="flex min-h-[300px] items-center justify-center">
-          <Spinner size="lg" />
+          <div className="text-center">
+            <Spinner size="lg" />
+            <p className="mt-3 text-sm text-[hsl(var(--muted-foreground))]">
+              Loading summaries...
+            </p>
+          </div>
         </div>
       ) : !sessions || sessions.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-          <FileText className="h-12 w-12 text-gray-300 dark:text-gray-600" />
-          <p className="text-base font-medium text-gray-500 dark:text-gray-400">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[hsl(var(--muted))]">
+            <FileText className="h-7 w-7 text-[hsl(var(--muted-foreground))]" />
+          </div>
+          <p className="font-heading text-base font-semibold text-[hsl(var(--foreground))]">
             No completed summaries yet
           </p>
-          <p className="text-sm text-gray-400 dark:text-gray-500">
+          <p className="text-sm text-[hsl(var(--muted-foreground))]">
             Summaries appear here after completing a prep checklist.
           </p>
         </div>
@@ -40,26 +47,26 @@ export default function SummariesPage() {
             <Link
               key={session.id}
               href={`/sessions/${session.id}/summary`}
-              className="block rounded-lg border border-gray-200 p-4 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
+              className="block rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-card transition-all hover:shadow-card-hover"
             >
               <div className="flex items-center justify-between">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-gray-900 dark:text-gray-100">
+                  <p className="font-heading font-semibold text-[hsl(var(--foreground))]">
                     {session.patientName ?? "Unknown Patient"}
                   </p>
-                  <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 text-sm text-[hsl(var(--muted-foreground))]">
                     {session.chiefComplaintText}
                   </p>
                   {session.summaryText && (
-                    <p className="mt-1 line-clamp-2 text-xs text-gray-400 dark:text-gray-500">
-                      {session.summaryText.slice(0, 150)}...
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
+                      {session.summaryText.slice(0, 180)}...
                     </p>
                   )}
                 </div>
-                <div className="ml-4 flex shrink-0 items-center gap-2">
+                <div className="ml-4 flex shrink-0 flex-col items-end gap-1.5">
                   <Badge variant="success">Completed</Badge>
                   {session.completedAt && (
-                    <span className="text-xs text-gray-400 dark:text-gray-500">
+                    <span className="text-xs text-[hsl(var(--muted-foreground))]">
                       {new Date(session.completedAt).toLocaleDateString()}
                     </span>
                   )}

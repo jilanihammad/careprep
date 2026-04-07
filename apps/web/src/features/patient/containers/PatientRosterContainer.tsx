@@ -40,8 +40,10 @@ export function PatientRosterContainer() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Patients</h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
+              Patients
+            </h1>
+            <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
               {isLoading ? "Loading..." : `${filtered.length} active patients`}
             </p>
           </div>

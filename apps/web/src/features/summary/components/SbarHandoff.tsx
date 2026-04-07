@@ -1,17 +1,25 @@
 import type { SbarHandoffProps } from "../types/summary.types";
 
+const SBAR_COLORS = {
+  Situation: { bg: "bg-blue-50 dark:bg-blue-900/10", border: "border-l-blue-500", label: "text-blue-600 dark:text-blue-400" },
+  Background: { bg: "bg-amber-50 dark:bg-amber-900/10", border: "border-l-amber-500", label: "text-amber-600 dark:text-amber-400" },
+  Assessment: { bg: "bg-emerald-50 dark:bg-emerald-900/10", border: "border-l-emerald-500", label: "text-emerald-600 dark:text-emerald-400" },
+  Recommendation: { bg: "bg-violet-50 dark:bg-violet-900/10", border: "border-l-violet-500", label: "text-violet-600 dark:text-violet-400" },
+} as const;
+
 interface SbarBlockProps {
-  label: string;
+  label: keyof typeof SBAR_COLORS;
   content: string;
 }
 
 function SbarBlock({ label, content }: SbarBlockProps) {
+  const colors = SBAR_COLORS[label];
   return (
-    <div className="space-y-2">
-      <h2 className="text-[1.75rem] font-bold leading-tight text-gray-900 dark:text-gray-100">
+    <div className={`rounded-xl border-l-4 ${colors.border} ${colors.bg} p-5`}>
+      <p className={`mb-2 text-xs font-bold uppercase tracking-[0.15em] ${colors.label}`}>
         {label}
-      </h2>
-      <p className="text-[1.25rem] leading-relaxed text-gray-700 dark:text-gray-300">{content}</p>
+      </p>
+      <p className="text-[1.1875rem] leading-relaxed text-[hsl(var(--foreground))]">{content}</p>
     </div>
   );
 }
@@ -23,10 +31,15 @@ export function SbarHandoff({
   recommendation,
 }: SbarHandoffProps) {
   return (
-    <div className="mx-auto max-w-2xl space-y-8 overflow-y-auto">
-      <h1 className="text-[1.75rem] font-bold text-gray-900 dark:text-gray-100">
-        SBAR Verbal Handoff
-      </h1>
+    <div className="mx-auto max-w-2xl space-y-5 overflow-y-auto">
+      <div className="mb-6">
+        <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
+          SBAR Verbal Handoff
+        </h1>
+        <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+          Read each section to the on-call physician
+        </p>
+      </div>
       <SbarBlock label="Situation" content={situation} />
       <SbarBlock label="Background" content={background} />
       <SbarBlock label="Assessment" content={assessment} />

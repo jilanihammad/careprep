@@ -1,16 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=Source+Sans+3:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 210 20% 98%;
+    --foreground: 215 25% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 25% 15%;
+    --primary: 215 75% 42%;
+    --primary-foreground: 0 0% 100%;
+    --muted: 210 15% 94%;
+    --muted-foreground: 215 12% 52%;
+    --border: 214 18% 89%;
+    --ring: 215 75% 42%;
+    --clinical: 174 52% 38%;
+    --clinical-foreground: 0 0% 100%;
+    --sidebar-bg: 215 28% 17%;
+    --sidebar-text: 210 20% 78%;
+    --sidebar-active: 215 75% 50%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 220 20% 8%;
+    --foreground: 210 20% 90%;
+    --card: 220 18% 12%;
+    --card-foreground: 210 20% 90%;
+    --primary: 215 75% 55%;
+    --primary-foreground: 0 0% 100%;
+    --muted: 220 15% 16%;
+    --muted-foreground: 215 12% 58%;
+    --border: 220 15% 20%;
+    --ring: 215 75% 55%;
+    --clinical: 174 52% 45%;
+    --clinical-foreground: 0 0% 100%;
+    --sidebar-bg: 220 22% 6%;
+    --sidebar-text: 210 15% 65%;
+    --sidebar-active: 215 75% 55%;
   }
 
   html {
@@ -18,6 +46,25 @@
   }
 
   body {
-    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
+    font-family: 'Source Sans 3', system-ui, sans-serif;
+    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))] antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .clinical-gradient {
+    background: linear-gradient(135deg, hsl(215 75% 42%) 0%, hsl(174 52% 38%) 100%);
+  }
+
+  .clinical-gradient-dark {
+    background: linear-gradient(135deg, hsl(215 75% 55%) 0%, hsl(174 52% 45%) 100%);
   }
 }

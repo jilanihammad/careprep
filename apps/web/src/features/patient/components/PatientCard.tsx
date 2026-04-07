@@ -1,5 +1,4 @@
 import { User, ArrowRight } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PatientCardProps } from "../types/patient.types";
@@ -13,24 +12,27 @@ export function PatientCard({
   onContinuePrep,
 }: PatientCardProps) {
   return (
-    <Card className="transition-shadow hover:shadow-md">
-      <CardContent className="flex items-center gap-4 p-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/30">
-          <User className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+    <div className="group rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-card transition-all hover:shadow-card-hover">
+      <div className="flex items-center gap-4">
+        {/* Avatar */}
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[hsl(var(--primary)/0.08)] dark:bg-[hsl(var(--primary)/0.15)]">
+          <User className="h-5 w-5 text-[hsl(var(--primary))]" />
         </div>
 
+        {/* Info */}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-semibold text-gray-900 dark:text-gray-100">
+          <p className="truncate font-heading text-base font-semibold text-[hsl(var(--foreground))]">
             {lastName}, {firstName}
           </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[hsl(var(--muted-foreground))]">
             <span data-testid="patient-room">Room {room}</span>
-            <span aria-hidden="true">|</span>
+            <span aria-hidden="true" className="text-[hsl(var(--border))]">&middot;</span>
             <span data-testid="patient-mrn">MRN: {mrn}</span>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Actions */}
+        <div className="flex shrink-0 items-center gap-2.5">
           {activeSessionId ? (
             <>
               <Badge variant="success">Active</Badge>
@@ -41,14 +43,14 @@ export function PatientCard({
                 className="min-h-[2.75rem] min-w-[2.75rem]"
               >
                 Continue Prep
-                <ArrowRight className="ml-1 h-4 w-4" />
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
             </>
           ) : (
             <Badge variant="info">No session</Badge>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
