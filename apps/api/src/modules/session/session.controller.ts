@@ -32,24 +32,42 @@ export class SessionController {
     private readonly patientLookup: PatientInfoLookup | null = null,
   ) {}
 
-  /** GET /sessions?patientId=...&status=active */
+  /** GET /sessions?patientId=...&status=active (patientId optional — omit for facility-wide) */
   async list(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const q = request.query as SessionListQuery;
-    if (!q.patientId) {
-      throw new ValidationError("patientId query parameter is required");
-    }
-    assertUuid(q.patientId, "patientId");
-
     const facilityId = request.user.fid;
     const statuses = q.status ? resolveStatusAlias(q.status) : undefined;
 
-    const sessions = await this.sessionService.listByPatient(
-      q.patientId,
-      facilityId,
-      statuses ? { statuses } : undefined,
-    );
+    let sessions: SessionOutput[];
+    if (q.patientId) {
+      assertUuid(q.patientId, "patientId");
+      sessions = await this.sessionService.listByPatient(
+        q.patientId,
+        facilityId,
+        statuses ? { statuses } : undefined,
+      );
+    } else {
+      sessions = await this.sessionService.listByFacility(
+        facilityId,
+        statuses ? { statuses } : undefined,
+      );
+    }
 
-    await reply.send(sessions.map((s) => toSessionResponse(s)));
+    // Batch-load patient info for enrichment
+    const patientInfoMap = new Map<string, { name: string; room: string; mrn: string }>();
+    if (this.patientLookup) {
+      const uniquePatientIds = [...new Set(sessions.map((s) => s.patientId))];
+      await Promise.all(
+        uniquePatientIds.map(async (pid) => {
+          const info = await this.patientLookup!.getPatientInfo(pid, facilityId);
+          if (info) patientInfoMap.set(pid, info);
+        }),
+      );
+    }
+
+    await reply.send(
+      sessions.map((s) => toSessionResponse(s, patientInfoMap.get(s.patientId))),
+    );
   }
 
   /** POST /sessions */

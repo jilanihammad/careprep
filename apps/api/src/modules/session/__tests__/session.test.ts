@@ -52,6 +52,7 @@ function buildMockRepo(): ISessionRepository {
     create: vi.fn(),
     update: vi.fn(),
     findByPatient: vi.fn(),
+    findByFacility: vi.fn(),
     findByPatientWithStatus: vi.fn(),
     findActiveSessionIds: vi.fn().mockResolvedValue(new Map()),
     findCategoryCode: vi.fn().mockResolvedValue("OTHER"),
@@ -556,6 +557,43 @@ describe("SessionService — listByPatient", () => {
       statuses: ["IN_PROGRESS"],
     });
     expect(result).toHaveLength(0);
+  });
+});
+
+// ============================
+// Session List — Facility-wide
+// ============================
+describe("SessionService — listByFacility", () => {
+  let service: SessionService;
+  let repo: ISessionRepository;
+
+  beforeEach(() => {
+    repo = buildMockRepo();
+    const stateMachine = new StateMachineService();
+    const engine = buildChecklistEngine();
+    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
+  });
+
+  it("returns all sessions for a facility", async () => {
+    const sessions = [
+      makeSession({ id: "s1", status: "IN_PROGRESS" }),
+      makeSession({ id: "s2", status: "COMPLETED" as SessionStatus }),
+    ];
+    vi.mocked(repo.findByFacility).mockResolvedValue(sessions);
+
+    const result = await service.listByFacility("fac-001");
+    expect(result).toHaveLength(2);
+    expect(repo.findByFacility).toHaveBeenCalledWith("fac-001", undefined);
+  });
+
+  it("filters by status when provided", async () => {
+    vi.mocked(repo.findByFacility).mockResolvedValue([makeSession()]);
+
+    const result = await service.listByFacility("fac-001", {
+      statuses: ["IN_PROGRESS", "READY"],
+    });
+    expect(result).toHaveLength(1);
+    expect(repo.findByFacility).toHaveBeenCalledWith("fac-001", ["IN_PROGRESS", "READY"]);
   });
 });
 

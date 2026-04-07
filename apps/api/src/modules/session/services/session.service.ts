@@ -72,6 +72,14 @@ export class SessionService implements ISessionService {
     return sessions.map((s) => this.toOutput(s));
   }
 
+  async listByFacility(
+    facilityId: string,
+    options?: ListByPatientOptions,
+  ): Promise<SessionOutput[]> {
+    const sessions = await this.repo.findByFacility(facilityId, options?.statuses);
+    return sessions.map((s) => this.toOutput(s));
+  }
+
   async selectComplaint(
     id: string,
     facilityId: string,

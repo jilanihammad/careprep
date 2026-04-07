@@ -100,6 +100,18 @@ export class SessionRepository implements ISessionRepository {
     });
   }
 
+  async findByFacility(facilityId: string, statuses?: string[]): Promise<Session[]> {
+    const where: Record<string, unknown> = { facilityId };
+    if (statuses && statuses.length > 0) {
+      where.status = { in: statuses };
+    }
+    return this.db.session.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 100, // demo-scale limit
+    });
+  }
+
   async findByPatient(patientId: string, facilityId: string): Promise<Session[]> {
     return this.db.session.findMany({
       where: { patientId, facilityId },

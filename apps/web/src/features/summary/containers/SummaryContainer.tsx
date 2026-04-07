@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -69,6 +71,14 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
   return (
     <ErrorBoundary>
       <div className="space-y-6">
+        <Link
+          href={`/sessions/${sessionId}`}
+          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Checklist
+        </Link>
+
         <SummaryView
           situation={summary.sbar.situation}
           background={summary.sbar.background}

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Users,
   ClipboardList,
-  Activity,
   FileText,
   Settings,
   Menu,
@@ -26,19 +25,26 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const navItems: NavItem[] = [
+const clinicianNavItems: NavItem[] = [
   { href: "/patients", label: "Patients", icon: Users },
   { href: "/checklists", label: "Checklists", icon: ClipboardList },
-  { href: "/readiness", label: "Readiness", icon: Activity },
   { href: "/summaries", label: "Summaries", icon: FileText },
+];
+
+const adminNavItems: NavItem[] = [
   { href: "/admin", label: "Admin", icon: Settings },
 ];
+
+const ADMIN_ROLES = new Set(["FACILITY_ADMIN", "SUPER_ADMIN"]);
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  const isAdmin = user?.role ? ADMIN_ROLES.has(user.role) : false;
+  const navItems = isAdmin ? [...clinicianNavItems, ...adminNavItems] : clinicianNavItems;
 
   return (
     <div className="flex min-h-screen flex-col bg-[hsl(var(--background))] tablet:flex-row">

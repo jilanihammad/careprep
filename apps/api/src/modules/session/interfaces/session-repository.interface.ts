@@ -41,6 +41,9 @@ export interface ISessionRepository {
 
   findByPatient(patientId: string, facilityId: string): Promise<Session[]>;
 
+  /** Find all sessions for a facility, optionally filtered by status(es). */
+  findByFacility(facilityId: string, statuses?: string[]): Promise<Session[]>;
+
   /** Find sessions by patient and facility, filtered by status(es). */
   findByPatientWithStatus(
     patientId: string,

@@ -33,6 +33,10 @@ export interface ISessionService {
     facilityId: string,
     options?: ListByPatientOptions,
   ): Promise<SessionOutput[]>;
+  listByFacility(
+    facilityId: string,
+    options?: ListByPatientOptions,
+  ): Promise<SessionOutput[]>;
   selectComplaint(
     id: string,
     facilityId: string,
