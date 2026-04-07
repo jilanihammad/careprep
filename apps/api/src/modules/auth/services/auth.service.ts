@@ -151,8 +151,12 @@ export class AuthService implements IAuthService {
     if (!valid) throw new UnauthorizedError("Invalid MFA code");
 
     await this.authRepo.updateLastLogin(user.id);
-    const facilityId = user.userFacilities[0]?.facilityId;
+    const uf = user.userFacilities[0];
+    const facilityId = uf?.facilityId;
     if (!facilityId) throw new UnauthorizedError("No facility assigned");
+    const fname = (uf as Record<string, unknown>).facility
+      ? ((uf as Record<string, unknown>).facility as { name?: string })?.name
+      : undefined;
 
     // Create DeviceTrust entry after successful MFA verification
     if (deviceFingerprint && this.deviceTrustRepo) {
@@ -160,7 +164,7 @@ export class AuthService implements IAuthService {
       await this.deviceTrustRepo.create(user.id, deviceFingerprint, facilityId, expiresAt);
     }
 
-    return this.issueTokens(user.id, user.role, facilityId);
+    return this.issueTokens(user.id, user.role, facilityId, fname);
   }
 
   async refresh(
@@ -181,16 +185,21 @@ export class AuthService implements IAuthService {
 
     // Determine facility — use target if provided and user has access, else default
     let facilityId: string | undefined;
+    let matchedUf: (typeof user.userFacilities)[number] | undefined;
     if (targetFacilityId) {
-      const hasFacility = user.userFacilities.some((uf) => uf.facilityId === targetFacilityId);
-      if (!hasFacility) {
+      matchedUf = user.userFacilities.find((uf) => uf.facilityId === targetFacilityId);
+      if (!matchedUf) {
         throw new UnauthorizedError("No access to specified facility");
       }
       facilityId = targetFacilityId;
     } else {
-      facilityId = user.userFacilities[0]?.facilityId;
+      matchedUf = user.userFacilities[0];
+      facilityId = matchedUf?.facilityId;
     }
     if (!facilityId) throw new UnauthorizedError("No facility assigned");
+    const fname = matchedUf
+      ? ((matchedUf as Record<string, unknown>).facility as { name?: string })?.name
+      : undefined;
 
     authEventBus.emitAuthEvent({
       type: "AUTH_TOKEN_REFRESH",
@@ -199,7 +208,7 @@ export class AuthService implements IAuthService {
       timestamp: new Date(),
     });
 
-    return this.issueTokens(user.id, user.role, facilityId);
+    return this.issueTokens(user.id, user.role, facilityId, fname);
   }
 
   async logout(
