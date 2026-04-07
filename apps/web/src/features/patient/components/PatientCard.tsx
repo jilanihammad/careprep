@@ -1,15 +1,17 @@
-import { User, ArrowRight } from "lucide-react";
+import { User, ArrowRight, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PatientCardProps } from "../types/patient.types";
 
 export function PatientCard({
+  id,
   firstName,
   lastName,
   room,
   mrn,
   activeSessionId,
   onContinuePrep,
+  onStartPrep,
 }: PatientCardProps) {
   return (
     <div className="group rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-card transition-all hover:shadow-card-hover">
@@ -47,7 +49,15 @@ export function PatientCard({
               </Button>
             </>
           ) : (
-            <Badge variant="info">No session</Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onStartPrep?.(id)}
+              className="min-h-[2.75rem] min-w-[2.75rem]"
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              Start Prep
+            </Button>
           )}
         </div>
       </div>

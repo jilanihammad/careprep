@@ -33,14 +33,19 @@ function EmptyState() {
   );
 }
 
-export function PatientList({ patients, isLoading, onContinuePrep }: PatientListProps) {
+export function PatientList({ patients, isLoading, onContinuePrep, onStartPrep }: PatientListProps) {
   if (isLoading) return <PatientListSkeleton />;
   if (patients.length === 0) return <EmptyState />;
 
   return (
     <div className="space-y-3">
       {patients.map((patient) => (
-        <PatientCard key={patient.id} {...patient} onContinuePrep={onContinuePrep} />
+        <PatientCard
+          key={patient.id}
+          {...patient}
+          onContinuePrep={onContinuePrep}
+          onStartPrep={onStartPrep}
+        />
       ))}
     </div>
   );

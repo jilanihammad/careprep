@@ -11,12 +11,27 @@ import { questionFilterSchema } from "./dtos/question-filter.dto.js";
 import { reviewDecisionSchema } from "./dtos/review-decision.dto.js";
 import { selectionRequestSchema } from "./dtos/selection-request.dto.js";
 
+export interface CategoriesLookup {
+  listCategories(): Promise<Array<{ id: string; label: string; code: string }>>;
+}
+
 export class QuestionBankController {
   constructor(
     private readonly questionBankService: IQuestionBankService,
     private readonly selectionService: IQuestionSelectionService,
     private readonly governanceService: IGovernanceService,
+    private readonly categoriesLookup?: CategoriesLookup,
   ) {}
+
+  /** GET /question-bank/categories */
+  async listCategories(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    if (!this.categoriesLookup) {
+      await reply.send([]);
+      return;
+    }
+    const categories = await this.categoriesLookup.listCategories();
+    await reply.send(categories);
+  }
 
   async getByFacility(req: FastifyRequest, reply: FastifyReply) {
     const params = req.params as { fid?: string };

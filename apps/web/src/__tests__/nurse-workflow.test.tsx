@@ -53,12 +53,12 @@ describe("PatientCard", () => {
 // ---------------------
 describe("PatientList", () => {
   it("shows empty state when no patients", () => {
-    render(<PatientList patients={[]} isLoading={false} onContinuePrep={vi.fn()} />);
+    render(<PatientList patients={[]} isLoading={false} onContinuePrep={vi.fn()} onStartPrep={vi.fn()} />);
     expect(screen.getByText("No patients found")).toBeInTheDocument();
   });
 
   it("shows loading skeletons", () => {
-    render(<PatientList patients={[]} isLoading={true} onContinuePrep={vi.fn()} />);
+    render(<PatientList patients={[]} isLoading={true} onContinuePrep={vi.fn()} onStartPrep={vi.fn()} />);
     expect(screen.getByRole("status", { name: /loading/i })).toBeInTheDocument();
   });
 });

@@ -12,6 +12,11 @@ export function buildQuestionBankRoutes(
     app.register(async (protectedScope) => {
       await protectedScope.register(authenticate);
 
+      // Complaint categories for session creation
+      protectedScope.get("/question-bank/categories", (req, reply) =>
+        controller.listCategories(req, reply),
+      );
+
       // Question selection (any authenticated user)
       protectedScope.get("/select", (req, reply) => controller.selectQuestions(req, reply));
 

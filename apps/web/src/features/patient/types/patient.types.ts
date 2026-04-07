@@ -9,12 +9,14 @@ export interface PatientCardProps {
   mrn: string;
   activeSessionId: string | null;
   onContinuePrep?: (sessionId: string) => void;
+  onStartPrep?: (patientId: string) => void;
 }
 
 export interface PatientListProps {
   patients: PatientCardProps[];
   isLoading: boolean;
   onContinuePrep: (sessionId: string) => void;
+  onStartPrep: (patientId: string) => void;
 }
 
 export interface PatientSearchProps {

@@ -28,28 +28,47 @@ export function ComplaintSelector({ selected, onSelect }: ComplaintSelectorProps
 
   if (!categories || categories.length === 0) {
     return (
-      <p className="text-sm text-gray-500 dark:text-gray-400">No complaint categories available.</p>
+      <p className="text-sm text-[hsl(var(--muted-foreground))]">No complaint categories available.</p>
     );
   }
 
+  // Separate "OTHER" to pin it last with distinct styling
+  const mainCategories = categories.filter((c) => c.label !== "Other");
+  const otherCategory = categories.find((c) => c.label === "Other");
+
   return (
-    <div className="grid grid-cols-3 gap-3 tablet:grid-cols-4 desktop:grid-cols-5">
-      {categories.map((cat) => (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2 tablet:grid-cols-4">
+        {mainCategories.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            onClick={() => onSelect(cat)}
+            className={cn(
+              "flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2 text-center transition-all",
+              selected === cat.id
+                ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.08)] text-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]"
+                : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:border-[hsl(var(--primary)/0.3)] hover:bg-[hsl(var(--muted))]",
+            )}
+          >
+            <span className="text-xs font-medium leading-tight">{cat.label}</span>
+          </button>
+        ))}
+      </div>
+      {otherCategory && (
         <button
-          key={cat.id}
           type="button"
-          onClick={() => onSelect(cat)}
+          onClick={() => onSelect(otherCategory)}
           className={cn(
-            "flex min-h-[64px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-lg border p-2 text-center transition-colors",
-            selected === cat.id
-              ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-300"
-              : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-600",
+            "flex w-full items-center justify-center rounded-xl border-2 border-dashed p-3 text-sm font-medium transition-all",
+            selected === otherCategory.id
+              ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.08)] text-[hsl(var(--primary))]"
+              : "border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary)/0.3)] hover:text-[hsl(var(--foreground))]",
           )}
         >
-          {cat.icon && <span className="text-lg">{cat.icon}</span>}
-          <span className="text-xs font-medium leading-tight">{cat.label}</span>
+          Other / General Assessment
         </button>
-      ))}
+      )}
     </div>
   );
 }

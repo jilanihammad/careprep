@@ -34,11 +34,24 @@ const questionBankModulePlugin: FastifyPluginAsync = async (app) => {
   // Decorate so other modules (e.g. session) can access questionSelectionService
   app.decorate("questionSelectionService", selectionService);
 
+  // Categories lookup for complaint category selector
+  const categoriesLookup = {
+    async listCategories() {
+      const rows = await prisma.complaintCategory.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, label: true, code: true },
+      });
+      return rows;
+    },
+  };
+
   // Controller
   const controller = new QuestionBankController(
     questionBankService,
     selectionService,
     governanceService,
+    categoriesLookup,
   );
 
   // Routes — apply /api/v1 prefix here since this module registers at root
