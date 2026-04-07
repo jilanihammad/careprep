@@ -21,7 +21,7 @@ export class JwtService implements IJwtService {
     this.mfaTokenExpiry = options.mfaTokenExpiry ?? "5m";
   }
 
-  signAccess(payload: { sub: string; role: string; fid: string }): string {
+  signAccess(payload: { sub: string; role: string; fid: string; fname?: string }): string {
     return jwt.sign(payload, this.secret, {
       expiresIn: this.accessExpiry as ExpiresIn,
     });

@@ -25,6 +25,7 @@ interface AuthUser {
   sub: string;
   role: string;
   fid: string;
+  fname?: string;
 }
 
 interface AuthContextValue {
@@ -43,7 +44,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function parseJwtPayload(token: string): AuthUser | null {
   try {
     const payload = JSON.parse(atob(token.split(".")[1] ?? ""));
-    return { sub: payload.sub, role: payload.role, fid: payload.fid };
+    return { sub: payload.sub, role: payload.role, fid: payload.fid, fname: payload.fname };
   } catch {
     return null;
   }

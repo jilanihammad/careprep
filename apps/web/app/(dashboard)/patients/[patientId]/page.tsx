@@ -57,12 +57,19 @@ export default function PatientDetailPage({ params }: PatientDetailPageProps) {
         </Link>
         <div className="flex min-h-[300px] items-center justify-center">
           <div className="text-center">
-            <p className="text-base font-medium text-gray-500 dark:text-gray-400">
+            <p className="font-heading text-base font-medium text-[hsl(var(--foreground))]">
               No active session for this patient
             </p>
-            <p className="mt-1 text-sm text-gray-400 dark:text-gray-500">
-              Return to the patient list to start a new prep.
+            <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+              Start a new prep from the patient list.
             </p>
+            <Link
+              href="/patients"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[hsl(var(--primary))] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Patient List
+            </Link>
           </div>
         </div>
       </div>

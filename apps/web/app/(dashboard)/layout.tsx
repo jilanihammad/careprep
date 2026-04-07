@@ -135,7 +135,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <p className="text-sm font-semibold text-white">
               {user?.role ? (ROLE_LABELS[user.role] ?? user.role) : "User"}
             </p>
-            <p className="text-xs text-sidebar-text">Sunrise Senior Living</p>
+            <p className="text-xs text-sidebar-text">{user?.fname ?? "Facility"}</p>
           </div>
         )}
 

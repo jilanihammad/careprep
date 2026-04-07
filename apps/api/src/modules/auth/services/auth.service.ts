@@ -72,10 +72,13 @@ export class AuthService implements IAuthService {
     }
 
     // Verify user has access to the requested facility
-    const hasFacility = user.userFacilities.some((uf) => uf.facilityId === facilityId);
-    if (!hasFacility) {
+    const matchedFacility = user.userFacilities.find((uf) => uf.facilityId === facilityId);
+    if (!matchedFacility) {
       throw new UnauthorizedError("No access to specified facility");
     }
+    const facilityName = (matchedFacility as Record<string, unknown>).facility
+      ? ((matchedFacility as Record<string, unknown>).facility as { name?: string })?.name
+      : undefined;
 
     // MFA check — skip if device is trusted
     if (user.mfaEnabled) {
@@ -88,7 +91,7 @@ export class AuthService implements IAuthService {
         if (trusted) {
           // Device is trusted — skip MFA
           await this.authRepo.updateLastLogin(user.id);
-          const tokens = await this.issueTokens(user.id, user.role, facilityId);
+          const tokens = await this.issueTokens(user.id, user.role, facilityId, facilityName);
           authEventBus.emitAuthEvent({
             type: "AUTH_LOGIN_SUCCESS",
             userId: user.id,
@@ -105,7 +108,7 @@ export class AuthService implements IAuthService {
     }
 
     await this.authRepo.updateLastLogin(user.id);
-    const tokens = await this.issueTokens(user.id, user.role, facilityId);
+    const tokens = await this.issueTokens(user.id, user.role, facilityId, facilityName);
 
     authEventBus.emitAuthEvent({
       type: "AUTH_LOGIN_SUCCESS",
@@ -263,8 +266,18 @@ export class AuthService implements IAuthService {
     });
   }
 
-  private async issueTokens(userId: string, role: string, facilityId: string): Promise<TokenPair> {
-    const accessToken = this.jwtService.signAccess({ sub: userId, role, fid: facilityId });
+  private async issueTokens(
+    userId: string,
+    role: string,
+    facilityId: string,
+    facilityName?: string,
+  ): Promise<TokenPair> {
+    const accessToken = this.jwtService.signAccess({
+      sub: userId,
+      role,
+      fid: facilityId,
+      fname: facilityName,
+    });
     const refreshTokenValue = this.jwtService.generateRefreshToken();
     const expiresAt = new Date(Date.now() + this.refreshTokenTtlMs);
 

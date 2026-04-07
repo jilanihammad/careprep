@@ -53,7 +53,7 @@ export default function ChecklistsPage() {
           {sessions.map((session) => (
             <Link
               key={session.id}
-              href={`/patients/${session.patientId}`}
+              href={`/sessions/${session.id}`}
               className="block rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-card transition-all hover:shadow-card-hover"
             >
               <div className="flex items-center justify-between">
