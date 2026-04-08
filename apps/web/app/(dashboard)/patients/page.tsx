@@ -1,4 +1,4 @@
-import { PatientRosterContainer } from "@/features/patient";
+import { PatientRosterContainer } from "@/features/patient/containers/PatientRosterContainer";
 
 export default function PatientsPage() {
   return <PatientRosterContainer />;
