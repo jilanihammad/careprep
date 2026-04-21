@@ -31,9 +31,8 @@ export function DarkModeToggle({ className }: { className?: string }) {
       type="button"
       onClick={cycle}
       className={cn(
-        "inline-flex min-h-[2.75rem] min-w-[2.75rem] items-center justify-center rounded-md transition-colors",
-        "hover:bg-gray-100 dark:hover:bg-gray-800",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+        "inline-flex min-h-[2.75rem] min-w-[2.75rem] items-center justify-center rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.72)] text-[hsl(var(--muted-foreground))] shadow-[0_1px_0_hsl(0_0%_100%/.45)_inset] transition-all hover:-translate-y-0.5 hover:text-[hsl(var(--foreground))]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]",
         className,
       )}
       aria-label={label}

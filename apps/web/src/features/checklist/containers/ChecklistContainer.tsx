@@ -87,7 +87,7 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
       <div className="flex min-h-[400px] items-center justify-center">
         <div className="text-center">
           <Spinner size="lg" />
-          <p className="mt-3 text-sm text-gray-400 dark:text-gray-500">Loading checklist...</p>
+          <p className="mt-3 text-sm text-[hsl(var(--muted-foreground))]">Loading checklist...</p>
         </div>
       </div>
     );
@@ -138,8 +138,8 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
           ))}
         </div>
 
-        <div className="flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700">
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+        <div className="flex items-center justify-between rounded-[1.5rem] border border-[hsl(var(--border)/0.84)] bg-[hsl(var(--card)/0.72)] px-5 py-4 shadow-card">
+          <p className="text-xs uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
             {store.dirty
               ? "Unsaved changes..."
               : store.lastSavedAt

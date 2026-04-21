@@ -4,26 +4,26 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl font-heading text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 min-h-[2.75rem] min-w-[2.75rem]",
+  "inline-flex min-h-[2.75rem] min-w-[2.75rem] items-center justify-center whitespace-nowrap rounded-full border text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         primary:
-          "bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-sm hover:brightness-110",
+          "border-transparent bg-[linear-gradient(135deg,hsl(var(--primary)),hsl(var(--clinical)))] text-[hsl(var(--primary-foreground))] shadow-glow hover:-translate-y-0.5 hover:brightness-105",
         secondary:
-          "bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]/80",
+          "border-transparent bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] hover:-translate-y-0.5 hover:bg-[hsl(var(--card-muted))]",
         destructive:
-          "bg-red-600 text-white shadow-sm hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 focus-visible:ring-red-500",
+          "border-transparent bg-red-600 bg-[hsl(var(--danger))] text-white shadow-card hover:-translate-y-0.5 hover:brightness-110 focus-visible:ring-[hsl(var(--danger))]",
         outline:
-          "border border-[hsl(var(--border))] bg-transparent text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]",
+          "border-[hsl(var(--border))] bg-[hsl(var(--card)/0.8)] text-[hsl(var(--foreground))] shadow-[0_1px_0_hsl(0_0%_100%/.55)_inset] hover:-translate-y-0.5 hover:border-[hsl(var(--border-strong))] hover:bg-[hsl(var(--card))]",
         ghost:
-          "text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]",
+          "border-transparent bg-transparent text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]",
       },
       size: {
-        sm: "h-9 px-3 text-xs",
-        md: "h-11 px-4 py-2",
+        sm: "h-9 px-3.5 text-xs",
+        md: "h-11 px-5 py-2",
         lg: "h-12 px-6 text-base",
-        icon: "h-11 w-11",
+        icon: "h-11 w-11 rounded-2xl",
       },
     },
     defaultVariants: {

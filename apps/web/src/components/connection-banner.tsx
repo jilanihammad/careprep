@@ -13,7 +13,7 @@ export function ConnectionBanner() {
   if (isOnline && !wasOffline) return null;
 
   return (
-    <div className="px-4 pt-2">
+    <div className="px-4 pt-2 tablet:px-0">
       <Alert variant={isOnline ? "success" : "warning"}>
         {isOnline
           ? "You are back online."

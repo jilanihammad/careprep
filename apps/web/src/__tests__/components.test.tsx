@@ -19,7 +19,8 @@ describe("Button", () => {
   it("applies variant classes", () => {
     render(<Button variant="destructive">Delete</Button>);
     const btn = screen.getByRole("button", { name: "Delete" });
-    expect(btn.className).toContain("bg-red-600");
+    expect(btn.className).toContain("text-white");
+    expect(btn.className).toContain("focus-visible:ring-[hsl(var(--danger))]");
   });
 
   it("meets 44px minimum touch target", () => {
@@ -74,7 +75,8 @@ describe("Badge", () => {
   it("renders with correct variant", () => {
     render(<Badge variant="success">Active</Badge>);
     const badge = screen.getByText("Active");
-    expect(badge.className).toContain("bg-emerald-100");
+    expect(badge.className).toContain("text-[hsl(var(--success))]");
+    expect(badge.className).toContain("border-[hsl(var(--success)/0.2)]");
   });
 });
 

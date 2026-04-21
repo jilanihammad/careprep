@@ -4,17 +4,17 @@ import { AlertCircle, CheckCircle2, AlertTriangle, Info, X } from "lucide-react"
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative flex w-full items-start gap-3 rounded-xl border p-4 text-sm",
+  "relative flex w-full items-start gap-3 rounded-[1.35rem] border p-4 text-sm shadow-[0_1px_0_hsl(0_0%_100%/.5)_inset]",
   {
     variants: {
       variant: {
-        info: "border-[hsl(var(--primary)/0.2)] bg-[hsl(var(--primary)/0.05)] text-[hsl(var(--primary))]",
+        info: "border-[hsl(var(--primary)/0.18)] bg-[hsl(var(--primary-soft)/0.92)] text-[hsl(var(--primary))]",
         success:
-          "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300",
+          "border-[hsl(var(--success)/0.2)] bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]",
         warning:
-          "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
+          "border-[hsl(var(--warning)/0.22)] bg-[hsl(var(--warning)/0.12)] text-[hsl(var(--warning))]",
         error:
-          "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300",
+          "border-[hsl(var(--danger)/0.2)] bg-[hsl(var(--danger)/0.12)] text-[hsl(var(--danger))]",
       },
     },
     defaultVariants: {

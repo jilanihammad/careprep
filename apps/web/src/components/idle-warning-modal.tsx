@@ -46,8 +46,8 @@ export function IdleWarningModal() {
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
         <ModalHeader>
-          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
-            <Clock className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+          <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-[hsl(var(--warning)/0.12)]">
+            <Clock className="h-6 w-6 text-[hsl(var(--warning))]" />
           </div>
           <ModalTitle className="text-center">Session Expiring</ModalTitle>
           <ModalDescription className="text-center">
@@ -69,11 +69,7 @@ export function IdleWarningModal() {
           >
             Stay Logged In
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => void logout()}
-            className="w-full sm:w-auto"
-          >
+          <Button variant="outline" onClick={() => void logout()} className="w-full sm:w-auto">
             Log Out
           </Button>
         </ModalFooter>

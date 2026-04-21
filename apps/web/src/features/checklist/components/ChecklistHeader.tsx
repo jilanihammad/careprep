@@ -10,39 +10,45 @@ export function ChecklistHeader({
   hasEmergency,
 }: ChecklistHeaderProps) {
   return (
-    <div className="space-y-4">
-      {/* Patient identity bar */}
-      <div className="flex items-start gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[hsl(var(--primary)/0.08)] dark:bg-[hsl(var(--primary)/0.15)]">
-          <User className="h-5 w-5 text-[hsl(var(--primary))]" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-xl font-bold text-[hsl(var(--foreground))]">
-            {patientName}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[hsl(var(--muted-foreground))]">
-            <span>Room {room}</span>
-            <span aria-hidden="true" className="text-[hsl(var(--border))]">&middot;</span>
-            <span>{mrn}</span>
+    <div className="hero-panel space-y-5 rounded-[1.8rem] p-5 tablet:p-6">
+      <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1.3rem] bg-[hsl(var(--primary-soft))] shadow-card">
+            <User className="h-6 w-6 text-[hsl(var(--primary))]" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+              Active prep session
+            </p>
+            <h1 className="mt-2 font-heading text-3xl font-semibold text-[hsl(var(--foreground))]">
+              {patientName}
+            </h1>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
+              <span className="rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] px-3 py-1.5">
+                Room {room}
+              </span>
+              <span className="rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] px-3 py-1.5">
+                {mrn}
+              </span>
+            </div>
           </div>
         </div>
         {hasEmergency && (
-          <Badge variant="error" className="flex items-center gap-1.5 animate-fade-in">
+          <Badge variant="error" className="flex items-center gap-1.5 self-start animate-fade-in">
             <AlertTriangle className="h-3 w-3" />
             Emergency
           </Badge>
         )}
       </div>
 
-      {/* Chief complaint card */}
-      <div className="rounded-xl border-l-4 border-l-clinical bg-clinical-light p-4 dark:border-l-clinical-dark dark:bg-[hsl(174_52%_38%/0.08)]">
+      <div className="rounded-[1.5rem] border border-[hsl(var(--border))] bg-[linear-gradient(135deg,hsl(var(--primary-soft)),hsl(var(--card)))] p-5 shadow-card">
         <div className="flex items-center gap-2">
-          <Stethoscope className="h-4 w-4 text-clinical dark:text-clinical-dark" />
-          <p className="text-xs font-semibold uppercase tracking-wider text-clinical dark:text-clinical-dark">
+          <Stethoscope className="h-4 w-4 text-[hsl(var(--clinical))]" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-[hsl(var(--clinical))]">
             Chief Complaint
           </p>
         </div>
-        <p className="mt-1.5 font-heading text-base font-semibold text-[hsl(var(--foreground))]">
+        <p className="mt-3 font-heading text-2xl font-semibold text-[hsl(var(--foreground))]">
           {complaint}
         </p>
       </div>

@@ -2,14 +2,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors",
+  "inline-flex items-center rounded-full border px-3 py-1 text-[0.72rem] font-semibold uppercase tracking-[0.18em] transition-colors",
   {
     variants: {
       variant: {
-        info: "bg-[hsl(var(--primary)/0.1)] text-[hsl(var(--primary))]",
-        success: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
-        warning: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
-        error: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+        info: "border-[hsl(var(--primary)/0.18)] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary))]",
+        success:
+          "border-[hsl(var(--success)/0.2)] bg-emerald-100 bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]",
+        warning:
+          "border-[hsl(var(--warning)/0.22)] bg-[hsl(var(--warning)/0.12)] text-[hsl(var(--warning))]",
+        error:
+          "border-[hsl(var(--danger)/0.2)] bg-[hsl(var(--danger)/0.12)] text-[hsl(var(--danger))]",
       },
     },
     defaultVariants: {

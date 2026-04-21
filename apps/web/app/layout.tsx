@@ -6,14 +6,17 @@ import { ToastProvider } from "@/providers/toast-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CarePrep",
-  description: "Clinical pre-call preparation platform",
+  title: {
+    default: "CarePrep",
+    template: "%s · CarePrep",
+  },
+  description: "Clinical pre-call preparation and SBAR handoff platform",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] antialiased">
         <AuthProvider>
           <ThemeProvider>
             <QueryProvider>

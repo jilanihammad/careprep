@@ -23,9 +23,9 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           id={textareaId}
           className={cn(
-            "flex min-h-[5rem] w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 py-2 text-base text-[hsl(var(--foreground))] transition-colors",
+            "flex min-h-[5rem] w-full rounded-[1.2rem] border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.86)] px-4 py-3 text-base text-[hsl(var(--foreground))] shadow-[0_1px_0_hsl(0_0%_100%/.55)_inset] transition-all",
             "placeholder:text-[hsl(var(--muted-foreground))]",
-            "focus:border-[hsl(var(--ring))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))]/20",
+            "focus:border-[hsl(var(--ring))] focus:outline-none focus:ring-4 focus:ring-[hsl(var(--ring))]/12",
             "disabled:cursor-not-allowed disabled:opacity-50",
             error &&
               "border-red-500 focus:border-red-500 focus:ring-red-500/20 dark:border-red-400",

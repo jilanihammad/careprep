@@ -16,7 +16,7 @@ export const baseConfig = tseslint.config(
       "@typescript-eslint/consistent-type-imports": "error",
     },
   },
-  { ignores: ["dist/", ".next/", "node_modules/", ".turbo/"] },
+  { ignores: ["dist/", ".next/", "node_modules/", ".turbo/", "**/next-env.d.ts"] },
 );
 
 export const reactConfig = tseslint.config(
@@ -38,5 +38,5 @@ export const reactConfig = tseslint.config(
       react: { version: "detect" },
     },
   },
-  { ignores: ["dist/", ".next/", "node_modules/", ".turbo/"] },
+  { ignores: ["dist/", ".next/", "node_modules/", ".turbo/", "**/next-env.d.ts"] },
 );

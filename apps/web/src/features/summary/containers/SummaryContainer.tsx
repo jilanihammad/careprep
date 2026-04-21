@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -21,13 +21,12 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
   const updateRecommendation = useUpdateNurseRecommendation();
   const [nurseRec, setNurseRec] = useState("");
   const [showHandoff, setShowHandoff] = useState(false);
-  const [initialized, setInitialized] = useState(false);
 
-  // Sync nurse recommendation from server on first load
-  if (summary && !initialized) {
-    setNurseRec(summary.nurseRecommendation ?? "");
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (summary) {
+      setNurseRec(summary.nurseRecommendation ?? "");
+    }
+  }, [summary]);
 
   const handleSave = useCallback(async () => {
     if (!sessionId) return;
@@ -53,8 +52,9 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
           <Button
             variant="outline"
             onClick={() => setShowHandoff(false)}
-            className="min-h-[2.75rem]"
+            className="min-h-[2.75rem] gap-2"
           >
+            <ArrowLeft className="h-4 w-4" />
             Back to Summary
           </Button>
           <SbarHandoff
@@ -73,7 +73,7 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
       <div className="space-y-6">
         <Link
           href={`/sessions/${sessionId}`}
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Checklist
@@ -95,9 +95,10 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
           <Button
             variant="primary"
             onClick={() => setShowHandoff(true)}
-            className="min-h-[2.75rem]"
+            className="min-h-[2.75rem] gap-2"
           >
             View SBAR Handoff
+            <ArrowLeft className="h-4 w-4 rotate-180" />
           </Button>
         </div>
       </div>

@@ -10,25 +10,23 @@ export function ReadinessStrip({ ready, score, maxScore, missingRequired }: Read
       role="status"
       aria-label={ready ? "Patient ready" : "Patient not ready"}
       className={cn(
-        "rounded-xl border p-4",
+        "rounded-[1.7rem] border p-5 shadow-card",
         ready
-          ? "border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30"
-          : "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30",
+          ? "border-[hsl(var(--success)/0.24)] bg-[hsl(var(--success)/0.12)]"
+          : "border-[hsl(var(--warning)/0.24)] bg-[hsl(var(--warning)/0.12)]",
       )}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center">
         {ready ? (
-          <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 className="h-7 w-7 shrink-0 text-[hsl(var(--success))]" />
         ) : (
-          <XCircle className="h-6 w-6 shrink-0 text-amber-600 dark:text-amber-400" />
+          <XCircle className="h-7 w-7 shrink-0 text-[hsl(var(--warning))]" />
         )}
         <div className="flex-1">
           <p
             className={cn(
-              "font-heading text-sm font-semibold",
-              ready
-                ? "text-emerald-800 dark:text-emerald-200"
-                : "text-amber-800 dark:text-amber-200",
+              "font-heading text-lg font-semibold",
+              ready ? "text-[hsl(var(--success))]" : "text-[hsl(var(--warning))]",
             )}
           >
             {ready ? "Ready for handoff" : "Not ready"}
@@ -36,27 +34,24 @@ export function ReadinessStrip({ ready, score, maxScore, missingRequired }: Read
           <p
             className={cn(
               "text-sm",
-              ready
-                ? "text-emerald-700 dark:text-emerald-300"
-                : "text-amber-700 dark:text-amber-300",
+              ready ? "text-[hsl(var(--success))]" : "text-[hsl(var(--warning))]",
             )}
           >
             {percentage}% complete ({score}/{maxScore})
           </p>
         </div>
 
-        {/* Progress bar */}
-        <div className="hidden w-24 tablet:block">
+        <div className="tablet:w-40">
           <div
             className={cn(
-              "h-2 overflow-hidden rounded-full",
-              ready ? "bg-emerald-200 dark:bg-emerald-800" : "bg-amber-200 dark:bg-amber-800",
+              "h-2.5 overflow-hidden rounded-full",
+              ready ? "bg-[hsl(var(--success)/0.2)]" : "bg-[hsl(var(--warning)/0.2)]",
             )}
           >
             <div
               className={cn(
                 "h-full rounded-full transition-all",
-                ready ? "bg-emerald-500" : "bg-amber-500",
+                ready ? "bg-[hsl(var(--success))]" : "bg-[hsl(var(--warning))]",
               )}
               style={{ width: `${percentage}%` }}
             />
@@ -66,10 +61,10 @@ export function ReadinessStrip({ ready, score, maxScore, missingRequired }: Read
 
       {!ready && missingRequired.length > 0 && (
         <div className="mt-3 space-y-1">
-          <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--warning))]">
             Missing required fields:
           </p>
-          <ul className="list-inside list-disc text-xs text-amber-700 dark:text-amber-300">
+          <ul className="list-inside list-disc text-xs text-[hsl(var(--warning))]">
             {missingRequired.map((field) => (
               <li key={field}>{field}</li>
             ))}

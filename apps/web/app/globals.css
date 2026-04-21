@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=Source+Sans+3:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -6,52 +6,126 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 215 25% 15%;
+    --background: 40 35% 97%;
+    --foreground: 222 34% 17%;
     --card: 0 0% 100%;
-    --card-foreground: 215 25% 15%;
-    --primary: 215 75% 42%;
+    --card-foreground: 222 34% 17%;
+    --card-muted: 42 41% 95%;
+    --primary: 206 72% 35%;
     --primary-foreground: 0 0% 100%;
-    --muted: 210 15% 94%;
-    --muted-foreground: 215 12% 52%;
-    --border: 214 18% 89%;
-    --ring: 215 75% 42%;
-    --clinical: 174 52% 38%;
+    --primary-soft: 198 60% 92%;
+    --muted: 36 24% 93%;
+    --muted-foreground: 219 15% 41%;
+    --border: 34 21% 84%;
+    --border-strong: 216 23% 72%;
+    --ring: 191 82% 30%;
+    --accent: 28 67% 55%;
+    --accent-foreground: 0 0% 100%;
+    --clinical: 190 54% 34%;
     --clinical-foreground: 0 0% 100%;
-    --sidebar-bg: 215 28% 17%;
-    --sidebar-text: 210 20% 78%;
-    --sidebar-active: 215 75% 50%;
+    --success: 152 44% 38%;
+    --warning: 36 90% 48%;
+    --danger: 8 73% 54%;
+    --sidebar-bg: 217 39% 12%;
+    --sidebar-text: 213 27% 77%;
+    --sidebar-active: 190 62% 54%;
+    --sidebar-border: 212 32% 23%;
+    --hero-start: 194 56% 95%;
+    --hero-mid: 38 43% 95%;
+    --hero-end: 0 0% 100%;
   }
 
   .dark {
-    --background: 220 20% 8%;
-    --foreground: 210 20% 90%;
-    --card: 220 18% 12%;
-    --card-foreground: 210 20% 90%;
-    --primary: 215 75% 55%;
-    --primary-foreground: 0 0% 100%;
-    --muted: 220 15% 16%;
-    --muted-foreground: 215 12% 58%;
-    --border: 220 15% 20%;
-    --ring: 215 75% 55%;
-    --clinical: 174 52% 45%;
+    --background: 218 33% 8%;
+    --foreground: 36 28% 92%;
+    --card: 218 28% 12%;
+    --card-foreground: 36 28% 92%;
+    --card-muted: 219 23% 16%;
+    --primary: 191 71% 62%;
+    --primary-foreground: 220 40% 11%;
+    --primary-soft: 192 49% 17%;
+    --muted: 220 20% 15%;
+    --muted-foreground: 216 15% 67%;
+    --border: 218 19% 23%;
+    --border-strong: 216 16% 35%;
+    --ring: 191 71% 62%;
+    --accent: 30 81% 62%;
+    --accent-foreground: 220 40% 11%;
+    --clinical: 188 65% 58%;
     --clinical-foreground: 0 0% 100%;
-    --sidebar-bg: 220 22% 6%;
-    --sidebar-text: 210 15% 65%;
-    --sidebar-active: 215 75% 55%;
+    --success: 150 51% 55%;
+    --warning: 40 92% 62%;
+    --danger: 8 86% 66%;
+    --sidebar-bg: 220 42% 7%;
+    --sidebar-text: 213 15% 71%;
+    --sidebar-active: 191 71% 62%;
+    --sidebar-border: 217 24% 19%;
+    --hero-start: 206 44% 14%;
+    --hero-mid: 214 30% 11%;
+    --hero-end: 221 30% 8%;
   }
 
   html {
     font-size: 16px;
+    scroll-behavior: smooth;
   }
 
   body {
-    font-family: 'Source Sans 3', system-ui, sans-serif;
-    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))] antialiased;
+    font-family: "Manrope", system-ui, sans-serif;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at top left, hsl(var(--hero-start)) 0, transparent 30%),
+      radial-gradient(circle at top right, hsl(var(--hero-mid)) 0, transparent 24%),
+      linear-gradient(180deg, hsl(var(--hero-end)) 0%, hsl(var(--background)) 100%);
+    @apply text-[hsl(var(--foreground))] antialiased;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Fraunces", Georgia, serif;
+    letter-spacing: -0.02em;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+    color: hsl(var(--foreground));
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(hsl(var(--foreground) / 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--foreground) / 0.02) 1px, transparent 1px);
+    background-size: 96px 96px;
+    mask-image: linear-gradient(180deg, black, transparent 85%);
+    opacity: 0.45;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border-strong) / 0.65);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
   }
 }
 
@@ -61,11 +135,55 @@
   }
 
   .clinical-gradient {
-    background: linear-gradient(135deg, hsl(215 75% 42%) 0%, hsl(174 52% 38%) 100%);
+    background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--clinical)) 100%);
   }
 
   .clinical-gradient-dark {
-    background: linear-gradient(135deg, hsl(215 75% 55%) 0%, hsl(174 52% 45%) 100%);
+    background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--clinical)) 100%);
+  }
+
+  .surface-panel {
+    background:
+      linear-gradient(180deg, hsl(var(--card) / 0.92), hsl(var(--card-muted) / 0.92)),
+      hsl(var(--card));
+    backdrop-filter: blur(18px);
+  }
+
+  .hero-panel {
+    background:
+      linear-gradient(140deg, hsl(var(--card) / 0.98), hsl(var(--card-muted) / 0.92)),
+      hsl(var(--card));
+    border: 1px solid hsl(var(--border) / 0.9);
+    box-shadow:
+      0 30px 80px -36px hsl(var(--foreground) / 0.25),
+      inset 0 1px 0 hsl(0 0% 100% / 0.72);
+  }
+
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.22em];
+    border-color: hsl(var(--border-strong) / 0.55);
+    color: hsl(var(--muted-foreground));
+    background: hsl(var(--card) / 0.72);
+  }
+
+  .app-shell-grid {
+    background-image:
+      linear-gradient(hsl(var(--foreground) / 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--foreground) / 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, hsl(var(--foreground)) 0%, hsl(var(--clinical)) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .ring-outline {
+    box-shadow:
+      0 0 0 1px hsl(var(--border) / 0.8),
+      0 1px 0 hsl(0 0% 100% / 0.5) inset;
   }
 }
 

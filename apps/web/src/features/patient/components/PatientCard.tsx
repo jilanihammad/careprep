@@ -1,4 +1,4 @@
-import { User, ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, BedDouble, FolderHeart, Plus, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PatientCardProps } from "../types/patient.types";
@@ -14,51 +14,82 @@ export function PatientCard({
   onStartPrep,
 }: PatientCardProps) {
   return (
-    <div className="group rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-card transition-all hover:shadow-card-hover">
-      <div className="flex items-center gap-4">
-        {/* Avatar */}
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[hsl(var(--primary)/0.08)] dark:bg-[hsl(var(--primary)/0.15)]">
-          <User className="h-5 w-5 text-[hsl(var(--primary))]" />
-        </div>
+    <div className="group hero-panel rounded-[1.6rem] p-5 transition-all duration-200 hover:-translate-y-1 hover:shadow-card-hover">
+      <div className="flex flex-col gap-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1.25rem] bg-[hsl(var(--primary-soft))] shadow-card">
+              <User className="h-6 w-6 text-[hsl(var(--primary))]" />
+            </div>
 
-        {/* Info */}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-heading text-base font-semibold text-[hsl(var(--foreground))]">
-            {lastName}, {firstName}
-          </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[hsl(var(--muted-foreground))]">
-            <span data-testid="patient-room">Room {room}</span>
-            <span aria-hidden="true" className="text-[hsl(var(--border))]">&middot;</span>
-            <span data-testid="patient-mrn">MRN: {mrn}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate font-heading text-2xl font-semibold text-[hsl(var(--foreground))]">
+                  {lastName}, {firstName}
+                </p>
+                <Badge variant={activeSessionId ? "success" : "info"}>
+                  {activeSessionId ? "Active prep" : "Ready to start"}
+                </Badge>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm text-[hsl(var(--muted-foreground))]">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] px-3 py-1.5">
+                  <BedDouble className="h-4 w-4 text-[hsl(var(--clinical))]" />
+                  <span data-testid="patient-room">Room {room}</span>
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] px-3 py-1.5">
+                  <FolderHeart className="h-4 w-4 text-[hsl(var(--primary))]" />
+                  <span data-testid="patient-mrn">MRN: {mrn}</span>
+                </span>
+              </div>
+            </div>
           </div>
+
+          {activeSessionId ? (
+            <Badge variant="success" className="hidden tablet:inline-flex">
+              Active
+            </Badge>
+          ) : (
+            <Badge variant="info" className="hidden tablet:inline-flex">
+              Awaiting prep
+            </Badge>
+          )}
         </div>
 
-        {/* Actions */}
-        <div className="flex shrink-0 items-center gap-2.5">
-          {activeSessionId ? (
-            <>
-              <Badge variant="success">Active</Badge>
+        <div className="flex flex-col gap-3 border-t border-[hsl(var(--border)/0.82)] pt-4 tablet:flex-row tablet:items-center tablet:justify-between">
+          <div>
+            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+              Next action
+            </p>
+            <p className="mt-1 text-sm text-[hsl(var(--foreground))]">
+              {activeSessionId
+                ? "Continue the current prep session and move it toward summary."
+                : "Start a new prep session from the patient roster."}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            {activeSessionId ? (
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => onContinuePrep?.(activeSessionId)}
-                className="min-h-[2.75rem] min-w-[2.75rem]"
+                className="gap-2"
               >
                 Continue Prep
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5" />
               </Button>
-            </>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onStartPrep?.(id)}
-              className="min-h-[2.75rem] min-w-[2.75rem]"
-            >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Start Prep
-            </Button>
-          )}
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onStartPrep?.(id)}
+                className="gap-2"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Start Prep
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

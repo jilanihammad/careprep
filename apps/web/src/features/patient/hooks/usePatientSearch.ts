@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import type { PatientListItem } from "@careprep/shared";
 
 export function usePatientSearch(patients: PatientListItem[] | undefined) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
 
   const filtered = useMemo(() => {
     if (!patients) return [];
-    if (!query.trim()) return patients;
+    if (!deferredQuery.trim()) return patients;
 
-    const lower = query.toLowerCase();
+    const lower = deferredQuery.toLowerCase();
     return patients.filter(
       (p) =>
         p.firstName.toLowerCase().includes(lower) ||
@@ -18,7 +19,7 @@ export function usePatientSearch(patients: PatientListItem[] | undefined) {
         p.room.toLowerCase().includes(lower) ||
         p.mrn.toLowerCase().includes(lower),
     );
-  }, [patients, query]);
+  }, [deferredQuery, patients]);
 
   return { query, setQuery, filtered };
 }

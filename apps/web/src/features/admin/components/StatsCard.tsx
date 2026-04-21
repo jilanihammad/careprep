@@ -10,9 +10,9 @@ export interface StatsCardProps {
 }
 
 const trendStyles = {
-  up: "text-green-600 dark:text-green-400",
-  down: "text-red-600 dark:text-red-400",
-  flat: "text-gray-500 dark:text-gray-400",
+  up: "text-[hsl(var(--success))]",
+  down: "text-[hsl(var(--danger))]",
+  flat: "text-[hsl(var(--muted-foreground))]",
 } as const;
 
 const trendArrows = {
@@ -25,8 +25,12 @@ export function StatsCard({ label, value, trend, trendLabel, className }: StatsC
   return (
     <Card className={cn("min-h-[120px]", className)}>
       <CardContent className="p-6">
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-        <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-gray-100">{value}</p>
+        <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-[hsl(var(--muted-foreground))]">
+          {label}
+        </p>
+        <p className="mt-3 font-heading text-4xl font-semibold text-[hsl(var(--foreground))]">
+          {value}
+        </p>
         {trend && (
           <p className={cn("mt-1 text-sm font-medium", trendStyles[trend])}>
             <span aria-hidden="true">{trendArrows[trend]}</span> {trendLabel ?? trend}

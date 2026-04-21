@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Activity, Search, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -69,8 +71,13 @@ export function PatientRosterContainer() {
     }
   };
 
-  if (error) throw error;
+  const totalPatients = patients?.length ?? 0;
+  const activeSessions = useMemo(
+    () => (patients ?? []).filter((patient) => patient.activeSessionId).length,
+    [patients],
+  );
 
+  if (error) throw error;
   const patientCards = filtered.map((p) => ({
     id: p.id,
     firstName: p.firstName,
@@ -83,16 +90,69 @@ export function PatientRosterContainer() {
   return (
     <ErrorBoundary>
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
+        <section className="hero-panel rounded-[1.8rem] p-5 tablet:p-6">
+          <div className="flex flex-col gap-5 desktop:flex-row desktop:items-end desktop:justify-between">
+            <div className="max-w-2xl">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="eyebrow">
+                  <Users className="h-3.5 w-3.5" />
+                  Live patient roster
+                </span>
+                <Badge variant="info">{isLoading ? "Syncing" : `${filtered.length} visible`}</Badge>
+              </div>
+
+              <h2 className="mt-4 text-3xl font-semibold text-[hsl(var(--foreground))] tablet:text-4xl">
+                Keep roster review and prep starts in one polished workspace.
+              </h2>
+              <p className="mt-3 max-w-xl text-base leading-7 text-[hsl(var(--muted-foreground))]">
+                Search across active patients, resume in-flight prep sessions, or start a new
+                checklist without leaving the main roster.
+              </p>
+            </div>
+
+            <div className="grid gap-3 tablet:grid-cols-3 desktop:min-w-[440px]">
+              <div className="rounded-[1.4rem] border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] p-4 shadow-card">
+                <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+                  Total patients
+                </p>
+                <p className="mt-3 font-heading text-3xl font-semibold text-[hsl(var(--foreground))]">
+                  {totalPatients}
+                </p>
+              </div>
+              <div className="rounded-[1.4rem] border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] p-4 shadow-card">
+                <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+                  Active prep
+                </p>
+                <p className="mt-3 flex items-center gap-2 font-heading text-3xl font-semibold text-[hsl(var(--foreground))]">
+                  <Activity className="h-5 w-5 text-[hsl(var(--clinical))]" />
+                  {activeSessions}
+                </p>
+              </div>
+              <div className="rounded-[1.4rem] border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] p-4 shadow-card">
+                <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+                  Search state
+                </p>
+                <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-[hsl(var(--foreground))]">
+                  <Search className="h-4 w-4 text-[hsl(var(--primary))]" />
+                  {query.trim() ? `"${query}"` : "Viewing all patients"}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-4 rounded-[1.6rem] border border-[hsl(var(--border)/0.9)] bg-[hsl(var(--card)/0.72)] p-4 shadow-card tablet:flex-row tablet:items-center tablet:justify-between tablet:p-5">
           <div>
-            <h1 className="font-heading text-2xl font-bold text-[hsl(var(--foreground))]">
-              Patients
-            </h1>
-            <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
-              {isLoading ? "Loading..." : `${filtered.length} active patients`}
+            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+              Patient search
+            </p>
+            <p className="mt-1 text-sm text-[hsl(var(--foreground))]">
+              {isLoading
+                ? "Loading patient roster..."
+                : `${filtered.length} of ${totalPatients} patients shown`}
             </p>
           </div>
-          <div className="w-full tablet:w-80">
+          <div className="w-full tablet:w-[24rem]">
             <PatientSearch value={query} onChange={setQuery} />
           </div>
         </div>

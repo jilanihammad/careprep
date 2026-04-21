@@ -25,14 +25,17 @@ export function AnalyticsWidget({
   return (
     <Card className={cn("flex min-h-[200px] flex-col", className)}>
       <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+        <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-[hsl(var(--muted-foreground))]">
+          Analytics widget
+        </p>
+        <CardTitle className="text-2xl">{title}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 items-center justify-center">
         {isLoading ? (
           <Spinner size="md" />
         ) : isError ? (
           <div className="flex flex-col items-center gap-2">
-            <p className="text-sm text-red-600 dark:text-red-400">
+            <p className="text-sm text-[hsl(var(--danger))]">
               Failed to load data. Please try again.
             </p>
             {onRetry && (
@@ -42,7 +45,7 @@ export function AnalyticsWidget({
             )}
           </div>
         ) : isEmpty ? (
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <p className="text-sm text-[hsl(var(--muted-foreground))]">
             No data available for this period.
           </p>
         ) : (
