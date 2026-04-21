@@ -30,6 +30,9 @@ const llmModulePlugin: FastifyPluginAsync = async (app) => {
   app.log.info(
     `LLM module loaded: provider=${config.activeProvider}, fallback=[${config.fallbackOrder.join(",")}]`,
   );
+  for (const warning of config.warnings) {
+    app.log.warn(warning);
+  }
 };
 
 export const llmModule = fp(llmModulePlugin, { name: "llm-module" });

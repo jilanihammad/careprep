@@ -17,10 +17,18 @@ export const SBAR_MAX_CHARS = 800;
 
 /** LLM provider metadata attached to each generated summary (AC13). */
 export interface ProviderMetadata {
+  provider?: string;
   model: string;
   tokens: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  promptId?: string;
+  promptVersion?: number;
   latencyMs: number;
   fallbackUsed: boolean;
+  fallbackReason?: string | null;
+  providerState?: string;
+  generatedAt?: string;
 }
 
 export interface SummaryOutput {

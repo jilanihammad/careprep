@@ -40,7 +40,21 @@ interface LLMProvider {
     complaint: string,
     category: string,
     facilityId?: string,
+    options?: { timeoutMs?: number },
   ): Promise<{
+    provider: string;
+    model: string;
+    promptId: string;
+    promptVersion: number;
+    generatedAt: string;
+    latencyMs: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    tokensUsed: number;
+    fallbackUsed: boolean;
+    fallbackReason: string | null;
+    providerState: string;
     data: {
       sections: Array<{
         title: string;
@@ -97,7 +111,7 @@ export class ChecklistEngineService implements IChecklistEngine {
 
     // 4. Call LLM to suggest questions (3s timeout, fallback to deterministic)
     let fallback = false;
-    const llmQuestions = await this.fetchLLMQuestions(
+    const { questions: llmQuestions, runtime: llmRuntime } = await this.fetchLLMQuestions(
       input.chiefComplaintText,
       input.complaintCategory,
       input.facilityId,
@@ -129,6 +143,7 @@ export class ChecklistEngineService implements IChecklistEngine {
       isEmergency: emergency.isEmergency,
       emergencyProtocol: emergency.protocol,
       fallback,
+      llmRuntime,
     };
   }
 
@@ -172,16 +187,30 @@ export class ChecklistEngineService implements IChecklistEngine {
     complaint: string,
     category: string,
     facilityId: string,
-  ): Promise<ChecklistQuestion[]> {
-    if (!this.llmProvider) return [];
+  ): Promise<{
+    questions: ChecklistQuestion[];
+    runtime?: {
+      provider: string;
+      model: string;
+      promptId: string;
+      promptVersion: number;
+      generatedAt: string;
+      latencyMs: number;
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      tokensUsed: number;
+      fallbackUsed: boolean;
+      fallbackReason: string | null;
+      providerState: string;
+    };
+  }> {
+    if (!this.llmProvider) return { questions: [] };
 
     try {
-      const result = await Promise.race([
-        this.llmProvider.generateChecklist(complaint, category, facilityId),
-        this.timeoutAfter<null>(LLM_TIMEOUT_MS),
-      ]);
-
-      if (!result) return []; // Timed out
+      const result = await this.llmProvider.generateChecklist(complaint, category, facilityId, {
+        timeoutMs: LLM_TIMEOUT_MS,
+      });
 
       let questionIndex = 0;
       const questions: ChecklistQuestion[] = [];
@@ -197,13 +226,26 @@ export class ChecklistEngineService implements IChecklistEngine {
           });
         }
       }
-      return questions;
+      return {
+        questions,
+        runtime: {
+          provider: result.provider,
+          model: result.model,
+          promptId: result.promptId,
+          promptVersion: result.promptVersion,
+          generatedAt: result.generatedAt,
+          latencyMs: result.latencyMs,
+          promptTokens: result.promptTokens,
+          completionTokens: result.completionTokens,
+          totalTokens: result.totalTokens,
+          tokensUsed: result.tokensUsed,
+          fallbackUsed: result.fallbackUsed,
+          fallbackReason: result.fallbackReason,
+          providerState: result.providerState,
+        },
+      };
     } catch {
-      return []; // Fallback to deterministic on error
+      return { questions: [] }; // Fallback to deterministic on error
     }
-  }
-
-  private timeoutAfter<T>(ms: number): Promise<T> {
-    return new Promise((resolve) => setTimeout(() => resolve(null as T), ms));
   }
 }

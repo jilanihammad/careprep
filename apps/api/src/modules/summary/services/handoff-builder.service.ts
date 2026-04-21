@@ -41,10 +41,18 @@ export class HandoffBuilderService {
       );
       return {
         ...fallback,
+        _provider: "template-fallback",
         _model: "template-fallback",
+        _promptId: "template-fallback",
+        _promptVersion: 1,
         _tokens: 0,
+        _promptTokens: 0,
+        _completionTokens: 0,
         _latencyMs: 0,
         _fallbackUsed: true,
+        _fallbackReason: "provider_error",
+        _generatedAt: new Date().toISOString(),
+        _providerState: "unavailable",
       };
     }
   }
@@ -53,10 +61,10 @@ export class HandoffBuilderService {
     summaryText: string,
     nurseRecommendation?: string,
   ): Promise<SbarHandoff & { [key: string]: unknown }> {
-    const result = await withTimeout(
-      this.llmService.generateHandoff(summaryText),
-      FALLBACK_TIMEOUT_MS,
-    );
+    const result = await this.llmService.generateHandoff(summaryText, undefined, {
+      timeoutMs: FALLBACK_TIMEOUT_MS,
+      allowMockFallback: false,
+    });
 
     // LLM generates S, B, A; R is nurse free text
     const handoff: SbarHandoff = {
@@ -74,10 +82,18 @@ export class HandoffBuilderService {
     // AC13 — Attach LLM provider metadata for upstream consumption
     return {
       ...handoff,
+      _provider: result.provider,
       _model: result.model,
+      _promptId: result.promptId,
+      _promptVersion: result.promptVersion,
       _tokens: result.tokensUsed,
+      _promptTokens: result.promptTokens,
+      _completionTokens: result.completionTokens,
       _latencyMs: result.latencyMs,
       _fallbackUsed: result.fallbackUsed,
+      _fallbackReason: result.fallbackReason,
+      _generatedAt: result.generatedAt,
+      _providerState: result.providerState,
     };
   }
 }
@@ -86,21 +102,5 @@ function truncateSection(text: string, max: number): string {
   if (text.length <= max) return text;
   return text.slice(0, max - 3) + "...";
 }
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms);
-    promise
-      .then((v) => {
-        clearTimeout(timer);
-        resolve(v);
-      })
-      .catch((e) => {
-        clearTimeout(timer);
-        reject(e);
-      });
-  });
-}
-
 // Re-export for testing
 export { FALLBACK_TIMEOUT_MS, SBAR_MAX_CHARS };

@@ -1,6 +1,6 @@
 /**
- * OpenAI adapter placeholder — returns mock responses.
- * Will integrate with OpenAI API when credentials are configured.
+ * OpenAI adapter — launch-scoped provider integration for checklist augmentation
+ * and structured handoff generation. Unsupported launch capabilities remain disabled.
  */
 
 import type {
@@ -8,42 +8,201 @@ import type {
   LLMCallOptions,
   LLMAdapterResponse,
 } from "../interfaces/llm-adapter.interface.js";
+import { LLMProviderError } from "../errors/llm-provider.error.js";
 import type {
   ClassificationResult,
   ChecklistResult,
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
+import { getActivePrompt, renderPrompt } from "../prompts/prompt-registry.js";
+
+export interface OpenAIAdapterConfig {
+  apiKey: string | null;
+  baseUrl: string;
+  models: {
+    checklist: string;
+    handoff: string;
+  };
+}
+
+interface OpenAIChatCompletionResponse {
+  model?: string;
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+    };
+  }>;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+  };
+}
 
 export class OpenAIAdapter implements ILLMAdapter {
   readonly name = "openai";
+
+  constructor(private readonly config: OpenAIAdapterConfig) {}
 
   async classifyComplaint(
     _chiefComplaint: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ClassificationResult>> {
-    throw new Error("OpenAI adapter not configured. Set OPENAI_API_KEY.");
+    throw new LLMProviderError(
+      "unsupported_capability",
+      "Complaint classification is intentionally disabled for the OpenAI launch path.",
+      this.name,
+    );
   }
 
   async generateChecklist(
-    _chiefComplaint: string,
-    _category: string,
-    _options?: LLMCallOptions,
+    chiefComplaint: string,
+    category: string,
+    options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>> {
-    throw new Error("OpenAI adapter not configured. Set OPENAI_API_KEY.");
+    const prompt = getActivePrompt("generate-checklist");
+    return this.createStructuredCompletion<ChecklistResult>({
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      model: this.config.models.checklist,
+      systemPrompt: prompt.systemPrompt,
+      userPrompt: renderPrompt(prompt, { chiefComplaint, category }),
+      temperature: options?.temperature ?? prompt.temperature,
+      maxTokens: options?.maxTokens ?? prompt.maxTokens,
+      timeoutMs: options?.timeoutMs,
+    });
   }
 
   async generateSummary(
     _notes: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>> {
-    throw new Error("OpenAI adapter not configured. Set OPENAI_API_KEY.");
+    throw new LLMProviderError(
+      "unsupported_capability",
+      "Freeform summary generation is intentionally disabled for the OpenAI launch path.",
+      this.name,
+    );
   }
 
   async generateHandoff(
-    _notes: string,
-    _options?: LLMCallOptions,
+    notes: string,
+    options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<HandoffResult>> {
-    throw new Error("OpenAI adapter not configured. Set OPENAI_API_KEY.");
+    const prompt = getActivePrompt("generate-handoff");
+    return this.createStructuredCompletion<HandoffResult>({
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      model: this.config.models.handoff,
+      systemPrompt: prompt.systemPrompt,
+      userPrompt: renderPrompt(prompt, { notes }),
+      temperature: options?.temperature ?? prompt.temperature,
+      maxTokens: options?.maxTokens ?? prompt.maxTokens,
+      timeoutMs: options?.timeoutMs,
+    });
+  }
+
+  private async createStructuredCompletion<T>(input: {
+    promptId: string;
+    promptVersion: number;
+    model: string;
+    systemPrompt: string;
+    userPrompt: string;
+    temperature: number;
+    maxTokens: number;
+    timeoutMs?: number;
+  }): Promise<LLMAdapterResponse<T>> {
+    if (!this.config.apiKey) {
+      throw new LLMProviderError(
+        "missing_api_key",
+        "OpenAI adapter is not configured. Set OPENAI_API_KEY.",
+        this.name,
+      );
+    }
+
+    const controller = new AbortController();
+    const timeoutMs = input.timeoutMs ?? 6_000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(`${this.config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.config.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: input.model,
+          messages: [
+            { role: "system", content: input.systemPrompt },
+            { role: "user", content: input.userPrompt },
+          ],
+          response_format: { type: "json_object" },
+          max_completion_tokens: input.maxTokens,
+          temperature: input.temperature,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new LLMProviderError(
+          response.status === 401 || response.status === 403
+            ? "invalid_api_key"
+            : "provider_error",
+          body || `OpenAI request failed with ${response.status}`,
+          this.name,
+        );
+      }
+
+      const json = (await response.json()) as OpenAIChatCompletionResponse;
+      const content = json.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new LLMProviderError(
+          "invalid_response",
+          "OpenAI response did not include a JSON message body.",
+          this.name,
+        );
+      }
+
+      let parsed: T;
+      try {
+        parsed = JSON.parse(content) as T;
+      } catch {
+        throw new LLMProviderError(
+          "invalid_response",
+          "OpenAI response content was not valid JSON.",
+          this.name,
+        );
+      }
+
+      return {
+        data: parsed,
+        model: json.model ?? input.model,
+        promptId: input.promptId,
+        promptVersion: input.promptVersion,
+        promptTokens: json.usage?.prompt_tokens ?? 0,
+        completionTokens: json.usage?.completion_tokens ?? 0,
+        tokensUsed: json.usage?.total_tokens ?? 0,
+      };
+    } catch (error) {
+      if (error instanceof LLMProviderError) {
+        throw error;
+      }
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new LLMProviderError(
+          "timeout",
+          `OpenAI request timed out after ${timeoutMs}ms.`,
+          this.name,
+        );
+      }
+      throw new LLMProviderError(
+        "provider_error",
+        error instanceof Error ? error.message : "Unknown OpenAI provider failure.",
+        this.name,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

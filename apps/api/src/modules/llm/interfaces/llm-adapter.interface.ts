@@ -43,5 +43,9 @@ export interface LLMCallOptions {
 export interface LLMAdapterResponse<T> {
   data: T;
   model: string;
+  promptId: string;
+  promptVersion: number;
+  promptTokens: number;
+  completionTokens: number;
   tokensUsed: number;
 }

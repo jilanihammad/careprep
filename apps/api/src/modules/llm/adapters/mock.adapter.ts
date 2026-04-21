@@ -13,6 +13,7 @@ import type {
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
+import { getActivePrompt } from "../prompts/prompt-registry.js";
 
 export class MockAdapter implements ILLMAdapter {
   readonly name = "mock";
@@ -21,6 +22,7 @@ export class MockAdapter implements ILLMAdapter {
     chiefComplaint: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ClassificationResult>> {
+    const prompt = getActivePrompt("classify-complaint");
     const category = this.inferCategory(chiefComplaint);
     return {
       data: {
@@ -29,6 +31,10 @@ export class MockAdapter implements ILLMAdapter {
         reasoning: `Classified "${chiefComplaint}" as ${category} based on keyword analysis.`,
       },
       model: "mock-v1",
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      promptTokens: 30,
+      completionTokens: 15,
       tokensUsed: 45,
     };
   }
@@ -38,6 +44,7 @@ export class MockAdapter implements ILLMAdapter {
     category: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>> {
+    const prompt = getActivePrompt("generate-checklist");
     return {
       data: {
         complaintCategory: category as ChecklistResult["complaintCategory"],
@@ -60,6 +67,10 @@ export class MockAdapter implements ILLMAdapter {
         ],
       },
       model: "mock-v1",
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      promptTokens: 110,
+      completionTokens: 70,
       tokensUsed: 180,
     };
   }
@@ -68,6 +79,7 @@ export class MockAdapter implements ILLMAdapter {
     notes: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>> {
+    const prompt = getActivePrompt("generate-summary");
     return {
       data: {
         summary: `Pre-call assessment based on provided notes. ${notes.slice(0, 50)}...`,
@@ -79,6 +91,10 @@ export class MockAdapter implements ILLMAdapter {
         urgencyLevel: "MEDIUM",
       },
       model: "mock-v1",
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      promptTokens: 80,
+      completionTokens: 40,
       tokensUsed: 120,
     };
   }
@@ -87,6 +103,7 @@ export class MockAdapter implements ILLMAdapter {
     notes: string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<HandoffResult>> {
+    const prompt = getActivePrompt("generate-handoff");
     return {
       data: {
         situation: `Patient presenting with concerns as documented. ${notes.slice(0, 30)}`,
@@ -95,6 +112,10 @@ export class MockAdapter implements ILLMAdapter {
         recommendation: "Recommend provider review within standard timeframe.",
       },
       model: "mock-v1",
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      promptTokens: 95,
+      completionTokens: 55,
       tokensUsed: 150,
     };
   }

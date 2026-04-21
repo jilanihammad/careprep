@@ -2,12 +2,29 @@
  * LLM module configuration — provider settings, fallback order, token budgets.
  */
 
+const LAUNCH_SUPPORTED_PROVIDERS = ["mock", "openai"] as const;
+type LaunchProvider = (typeof LAUNCH_SUPPORTED_PROVIDERS)[number];
+
 export interface LLMConfig {
-  activeProvider: string;
-  fallbackOrder: string[];
+  activeProvider: LaunchProvider;
+  fallbackOrder: LaunchProvider[];
   primaryTimeoutMs: number;
   secondaryTimeoutMs: number;
   hardWallMs: number;
+  capabilities: {
+    classification: boolean;
+    checklist: boolean;
+    summary: boolean;
+    handoff: boolean;
+  };
+  openai: {
+    apiKey: string | null;
+    baseUrl: string;
+    models: {
+      checklist: string;
+      handoff: string;
+    };
+  };
   circuitBreaker: {
     failureThreshold: number;
     cooldownMs: number;
@@ -24,15 +41,58 @@ export interface LLMConfig {
     summary: number;
     handoff: number;
   };
+  warnings: string[];
 }
 
 export function loadLLMConfig(): LLMConfig {
+  const requestedProvider = normalizeProvider(process.env.LLM_ADAPTER);
+  const activeProvider: LaunchProvider = requestedProvider === "openai" ? "openai" : "mock";
+  const warnings: string[] = [];
+
+  if (process.env.LLM_ADAPTER && requestedProvider !== activeProvider) {
+    warnings.push(
+      `Unsupported launch provider "${process.env.LLM_ADAPTER}" requested. Falling back to "${activeProvider}".`,
+    );
+  }
+
+  const requestedFallbackOrder = (process.env.LLM_FALLBACK_ORDER ?? "openai,mock")
+    .split(",")
+    .map(normalizeProvider)
+    .filter((provider): provider is LaunchProvider => provider !== null);
+  const fallbackOrder = deriveFallbackOrder(activeProvider, requestedFallbackOrder);
+
+  if (activeProvider === "openai" && !process.env.OPENAI_API_KEY) {
+    warnings.push("OPENAI_API_KEY is missing; checklist and handoff calls will downgrade to mock.");
+  }
+
   return {
-    activeProvider: process.env.LLM_ADAPTER ?? "mock",
-    fallbackOrder: (process.env.LLM_FALLBACK_ORDER ?? "openai,gemini,mock").split(","),
+    activeProvider,
+    fallbackOrder,
     primaryTimeoutMs: 6000,
     secondaryTimeoutMs: 5000,
     hardWallMs: 8000,
+    capabilities:
+      activeProvider === "openai"
+        ? {
+            classification: false,
+            checklist: true,
+            summary: false,
+            handoff: true,
+          }
+        : {
+            classification: true,
+            checklist: true,
+            summary: true,
+            handoff: true,
+          },
+    openai: {
+      apiKey: process.env.OPENAI_API_KEY?.trim() || null,
+      baseUrl: process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
+      models: {
+        checklist: process.env.OPENAI_MODEL_CHECKLIST?.trim() || "gpt-4.1-mini",
+        handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
+      },
+    },
     circuitBreaker: {
       failureThreshold: 3,
       cooldownMs: 5 * 60 * 1000, // 5 minutes
@@ -49,5 +109,29 @@ export function loadLLMConfig(): LLMConfig {
       summary: 0.4,
       handoff: 0.2,
     },
+    warnings,
   };
+}
+
+function normalizeProvider(value: string | undefined): LaunchProvider | null {
+  if (!value) return null;
+  return LAUNCH_SUPPORTED_PROVIDERS.includes(value.trim() as LaunchProvider)
+    ? (value.trim() as LaunchProvider)
+    : null;
+}
+
+function deriveFallbackOrder(
+  activeProvider: LaunchProvider,
+  requestedFallbackOrder: LaunchProvider[],
+): LaunchProvider[] {
+  if (activeProvider === "mock") return ["mock"];
+
+  const deduped = requestedFallbackOrder.filter(
+    (provider, index) => requestedFallbackOrder.indexOf(provider) === index,
+  );
+  const launchOrder = deduped.filter((provider) => provider === "openai" || provider === "mock");
+  const withoutOpenAI = launchOrder.filter((provider) => provider !== "openai");
+  const withoutTrailingMock = withoutOpenAI.filter((provider) => provider !== "mock");
+
+  return ["openai", ...withoutTrailingMock, "mock"];
 }

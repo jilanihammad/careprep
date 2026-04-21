@@ -6,12 +6,31 @@ export interface LLMCallResult<T> {
   data: T;
   provider: string;
   model: string;
+  promptId: string;
+  promptVersion: number;
+  generatedAt: string;
   latencyMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
   tokensUsed: number;
   fallbackUsed: boolean;
+  fallbackReason: LLMFallbackReason | null;
+  providerState: LLMProviderState;
   cacheHit: boolean;
   disclaimer: string;
 }
+
+export type LLMProviderState = "available" | "unavailable" | "disabled";
+
+export type LLMFallbackReason =
+  | "timeout"
+  | "provider_error"
+  | "invalid_response"
+  | "missing_api_key"
+  | "invalid_api_key"
+  | "safety"
+  | "deterministic_fallback";
 
 export interface ClassificationResult {
   complaintCategory: ComplaintCategory;

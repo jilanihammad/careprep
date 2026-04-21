@@ -7,6 +7,7 @@ import type {
   SummaryResult,
   HandoffResult,
   ComplaintCategory,
+  LLMFallbackReason,
 } from "../types/llm.types.js";
 import { DISCLAIMER } from "../types/llm.types.js";
 import type { SafetyService } from "./safety.service.js";
@@ -16,15 +17,24 @@ import { RateLimiterService } from "./rate-limiter.service.js";
 import type { LLMConfig } from "../config/llm.config.js";
 import { getFallbackChecklist } from "../fallback-checklists/index.js";
 import { createAdapter } from "../adapters/adapter.factory.js";
+import { getActivePrompt } from "../prompts/prompt-registry.js";
+import { isLLMProviderError } from "../errors/llm-provider.error.js";
 
 type Outcome = "success" | "safety_block" | "error" | "timeout" | "fallback";
 interface CallLog {
   provider: string;
   model: string;
+  promptId: string | null;
+  promptVersion: number | null;
+  generatedAt: string;
   latencyMs: number;
-  tokensUsed: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
   outcome: Outcome;
   fallbackUsed: boolean;
+  fallbackReason: LLMFallbackReason | null;
+  providerState: "available" | "unavailable" | "disabled";
   cacheHit: boolean;
 }
 
@@ -46,7 +56,12 @@ export class LLMService {
 
     // Pre-create adapters for fallback chain
     for (const name of config.fallbackOrder) {
-      this.adapters.set(name, createAdapter(name));
+      this.adapters.set(
+        name,
+        createAdapter(name, {
+          openai: config.openai,
+        }),
+      );
     }
   }
 
@@ -54,18 +69,20 @@ export class LLMService {
     chiefComplaint: string,
     facilityId?: string,
   ): Promise<LLMCallResult<ClassificationResult>> {
-    const cacheKey = this.cacheService.buildKey("classification-v1", "classify", chiefComplaint);
+    this.assertCapabilityEnabled("classification");
+    const prompt = getActivePrompt("classify-complaint");
+    const cacheKey = this.cacheService.buildKey(
+      `${prompt.id}-v${prompt.version}`,
+      "classify",
+      chiefComplaint,
+    );
     const cached = this.cacheService.get<ClassificationResult>(cacheKey);
     if (cached) {
       return {
-        data: cached.data,
-        provider: cached.provider,
-        model: cached.model,
         latencyMs: 0,
-        tokensUsed: cached.tokensUsed,
-        fallbackUsed: false,
         cacheHit: true,
         disclaimer: DISCLAIMER,
+        ...cached,
       };
     }
 
@@ -83,9 +100,11 @@ export class LLMService {
         }),
         timeoutMs,
       );
-      return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
+      return resp;
     });
-    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (!result.fallbackUsed) {
+      this.cacheService.set(cacheKey, this.toCacheEntry(result));
+    }
     if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
     return result;
   }
@@ -94,19 +113,21 @@ export class LLMService {
     chiefComplaint: string,
     category: ComplaintCategory,
     facilityId?: string,
+    options?: { timeoutMs?: number },
   ): Promise<LLMCallResult<ChecklistResult>> {
-    const cacheKey = this.cacheService.buildKey("checklist-v1", category, chiefComplaint);
+    const prompt = getActivePrompt("generate-checklist");
+    const cacheKey = this.cacheService.buildKey(
+      `${prompt.id}-v${prompt.version}`,
+      category,
+      chiefComplaint,
+    );
     const cached = this.cacheService.get<ChecklistResult>(cacheKey);
     if (cached) {
       return {
-        data: cached.data,
-        provider: cached.provider,
-        model: cached.model,
         latencyMs: 0,
-        tokensUsed: cached.tokensUsed,
-        fallbackUsed: false,
-        cacheHit: true,
         disclaimer: DISCLAIMER,
+        cacheHit: true,
+        ...cached,
       };
     }
 
@@ -126,28 +147,29 @@ export class LLMService {
           }),
           timeoutMs,
         );
-        return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
+        return resp;
       },
       category,
+      options?.timeoutMs,
     );
-    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (!result.fallbackUsed) {
+      this.cacheService.set(cacheKey, this.toCacheEntry(result));
+    }
     if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
     return result;
   }
 
   async generateSummary(notes: string, facilityId?: string): Promise<LLMCallResult<SummaryResult>> {
-    const cacheKey = this.cacheService.buildKey("summary-v1", "summary", notes);
+    this.assertCapabilityEnabled("summary");
+    const prompt = getActivePrompt("generate-summary");
+    const cacheKey = this.cacheService.buildKey(`${prompt.id}-v${prompt.version}`, "summary", notes);
     const cached = this.cacheService.get<SummaryResult>(cacheKey);
     if (cached) {
       return {
-        data: cached.data,
-        provider: cached.provider,
-        model: cached.model,
         latencyMs: 0,
-        tokensUsed: cached.tokensUsed,
-        fallbackUsed: false,
-        cacheHit: true,
         disclaimer: DISCLAIMER,
+        cacheHit: true,
+        ...cached,
       };
     }
 
@@ -165,26 +187,29 @@ export class LLMService {
         }),
         timeoutMs,
       );
-      return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
+      return resp;
     });
-    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+    if (!result.fallbackUsed) {
+      this.cacheService.set(cacheKey, this.toCacheEntry(result));
+    }
     if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
     return result;
   }
 
-  async generateHandoff(notes: string, facilityId?: string): Promise<LLMCallResult<HandoffResult>> {
-    const cacheKey = this.cacheService.buildKey("handoff-v1", "handoff", notes);
+  async generateHandoff(
+    notes: string,
+    facilityId?: string,
+    options?: { timeoutMs?: number; allowMockFallback?: boolean },
+  ): Promise<LLMCallResult<HandoffResult>> {
+    const prompt = getActivePrompt("generate-handoff");
+    const cacheKey = this.cacheService.buildKey(`${prompt.id}-v${prompt.version}`, "handoff", notes);
     const cached = this.cacheService.get<HandoffResult>(cacheKey);
     if (cached) {
       return {
-        data: cached.data,
-        provider: cached.provider,
-        model: cached.model,
         latencyMs: 0,
-        tokensUsed: cached.tokensUsed,
-        fallbackUsed: false,
-        cacheHit: true,
         disclaimer: DISCLAIMER,
+        cacheHit: true,
+        ...cached,
       };
     }
 
@@ -193,18 +218,30 @@ export class LLMService {
       if (!rl.allowed) throw new Error(rl.reason);
     }
 
-    const result = await this.executeWithFallback("handoff", async (adapter, timeoutMs) => {
-      const resp = await this.withTimeout(
-        adapter.generateHandoff(notes, {
-          maxTokens: this.config.tokenBudgets.handoff,
-          temperature: this.config.temperatures.handoff,
+    const providerChain =
+      options?.allowMockFallback === false && this.config.activeProvider === "openai"
+        ? ["openai"]
+        : this.config.fallbackOrder;
+    const result = await this.executeWithFallback(
+      "handoff",
+      async (adapter, timeoutMs) => {
+        const resp = await this.withTimeout(
+          adapter.generateHandoff(notes, {
+            maxTokens: this.config.tokenBudgets.handoff,
+            temperature: this.config.temperatures.handoff,
+            timeoutMs,
+          }),
           timeoutMs,
-        }),
-        timeoutMs,
-      );
-      return { data: resp.data, model: resp.model, tokensUsed: resp.tokensUsed };
-    });
-    this.cacheService.set(cacheKey, result.data, result.provider, result.model, result.tokensUsed);
+        );
+        return resp;
+      },
+      undefined,
+      options?.timeoutMs,
+      providerChain,
+    );
+    if (!result.fallbackUsed) {
+      this.cacheService.set(cacheKey, this.toCacheEntry(result));
+    }
     if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
     return result;
   }
@@ -214,28 +251,42 @@ export class LLMService {
     callFn: (
       adapter: ILLMAdapter,
       timeoutMs: number,
-    ) => Promise<{ data: T; model: string; tokensUsed: number }>,
+    ) => Promise<{
+      data: T;
+      model: string;
+      promptId: string;
+      promptVersion: number;
+      promptTokens: number;
+      completionTokens: number;
+      tokensUsed: number;
+    }>,
     fallbackCategory?: ComplaintCategory,
+    overallTimeoutMs?: number,
+    providerChain?: readonly string[],
   ): Promise<LLMCallResult<T>> {
     const wallStart = Date.now();
+    const hardWallMs = Math.min(this.config.hardWallMs, overallTimeoutMs ?? this.config.hardWallMs);
     const timeouts = [this.config.primaryTimeoutMs, this.config.secondaryTimeoutMs];
     let attemptIndex = 0;
+    let fallbackReason: LLMFallbackReason | null = null;
+    let providerState: "available" | "unavailable" | "disabled" = "available";
 
-    for (const providerName of this.config.fallbackOrder) {
+    for (const providerName of providerChain ?? this.config.fallbackOrder) {
       if (this.fallbackService.isOpen(providerName)) continue;
 
       const elapsed = Date.now() - wallStart;
-      if (elapsed >= this.config.hardWallMs) break;
+      if (elapsed >= hardWallMs) break;
 
       const adapter = this.adapters.get(providerName);
       if (!adapter) continue;
 
       const timeoutMs = Math.min(
         timeouts[attemptIndex] ?? this.config.secondaryTimeoutMs,
-        this.config.hardWallMs - elapsed,
+        hardWallMs - elapsed,
       );
       attemptIndex++;
       const callStart = Date.now();
+      const generatedAt = new Date().toISOString();
 
       try {
         const result = await callFn(adapter, timeoutMs);
@@ -247,12 +298,21 @@ export class LLMService {
           this.log({
             provider: providerName,
             model: result.model,
+            promptId: result.promptId,
+            promptVersion: result.promptVersion,
+            generatedAt,
             latencyMs,
-            tokensUsed: result.tokensUsed,
+            promptTokens: result.promptTokens,
+            completionTokens: result.completionTokens,
+            totalTokens: result.tokensUsed,
             outcome: "safety_block",
             fallbackUsed: false,
+            fallbackReason: "safety",
+            providerState: "unavailable",
             cacheHit: false,
           });
+          fallbackReason = "safety";
+          providerState = "unavailable";
           continue;
         }
 
@@ -260,10 +320,17 @@ export class LLMService {
         this.log({
           provider: providerName,
           model: result.model,
+          promptId: result.promptId,
+          promptVersion: result.promptVersion,
+          generatedAt,
           latencyMs,
-          tokensUsed: result.tokensUsed,
+          promptTokens: result.promptTokens,
+          completionTokens: result.completionTokens,
+          totalTokens: result.tokensUsed,
           outcome: "success",
           fallbackUsed: attemptIndex > 1,
+          fallbackReason,
+          providerState,
           cacheHit: false,
         });
 
@@ -271,22 +338,42 @@ export class LLMService {
           data: result.data,
           provider: providerName,
           model: result.model,
+          promptId: result.promptId,
+          promptVersion: result.promptVersion,
+          generatedAt,
           latencyMs,
+          promptTokens: result.promptTokens,
+          completionTokens: result.completionTokens,
+          totalTokens: result.tokensUsed,
           tokensUsed: result.tokensUsed,
           fallbackUsed: attemptIndex > 1,
+          fallbackReason,
+          providerState,
           cacheHit: false,
           disclaimer: DISCLAIMER,
         };
-      } catch {
+      } catch (error) {
         const latencyMs = Date.now() - callStart;
         this.fallbackService.recordFailure(providerName);
+        fallbackReason = this.mapFallbackReason(error);
+        providerState =
+          isLLMProviderError(error) && error.code === "unsupported_capability"
+            ? "disabled"
+            : "unavailable";
         this.log({
           provider: providerName,
           model: "unknown",
+          promptId: null,
+          promptVersion: null,
+          generatedAt,
           latencyMs,
-          tokensUsed: 0,
-          outcome: "error",
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          outcome: fallbackReason === "timeout" ? "timeout" : "error",
           fallbackUsed: false,
+          fallbackReason,
+          providerState,
           cacheHit: false,
         });
       }
@@ -299,9 +386,17 @@ export class LLMService {
         data: deterministicData,
         provider: "deterministic",
         model: "fallback-v1",
+        promptId: "deterministic-fallback",
+        promptVersion: 1,
+        generatedAt: new Date().toISOString(),
         latencyMs: Date.now() - wallStart,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
         tokensUsed: 0,
         fallbackUsed: true,
+        fallbackReason: fallbackReason ?? "deterministic_fallback",
+        providerState,
         cacheHit: false,
         disclaimer: DISCLAIMER,
       };
@@ -310,6 +405,44 @@ export class LLMService {
     throw new Error(
       `All LLM providers failed for ${outputType}. No deterministic fallback available.`,
     );
+  }
+
+  private assertCapabilityEnabled(
+    outputType: "classification" | "checklist" | "summary" | "handoff",
+  ) {
+    if (this.config.capabilities[outputType]) return;
+    throw new Error(`LLM capability disabled at launch for ${outputType}`);
+  }
+
+  private mapFallbackReason(error: unknown): LLMFallbackReason {
+    if (isLLMProviderError(error)) {
+      if (error.code === "unsupported_capability") return "provider_error";
+      return error.code;
+    }
+    if (error instanceof Error && error.message.includes("timed out")) {
+      return "timeout";
+    }
+    return "provider_error";
+  }
+
+  private toCacheEntry<T>(
+    result: LLMCallResult<T>,
+  ): Omit<LLMCallResult<T>, "latencyMs" | "cacheHit" | "disclaimer"> {
+    return {
+      data: result.data,
+      provider: result.provider,
+      model: result.model,
+      promptId: result.promptId,
+      promptVersion: result.promptVersion,
+      generatedAt: result.generatedAt,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
+      totalTokens: result.totalTokens,
+      tokensUsed: result.tokensUsed,
+      fallbackUsed: result.fallbackUsed,
+      fallbackReason: result.fallbackReason,
+      providerState: result.providerState,
+    };
   }
 
   private withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PrismaClient } from "@careprep/db";
 import { SummaryService } from "../services/summary.service.js";
+import { HandoffBuilderService } from "../services/handoff-builder.service.js";
 import { buildSummaryFromResponses } from "../services/summary-builder.service.js";
 import { buildSbarFromTemplate } from "../services/sbar-template.service.js";
 import { validateSbar } from "../validators/sbar.validator.js";
 import { SBAR_MAX_CHARS, SBAR_SECTIONS } from "../types/summary.types.js";
 import type { ISummaryRepository } from "../interfaces/summary-repository.interface.js";
-import type { HandoffBuilderService } from "../services/handoff-builder.service.js";
+import { LLMService } from "../../llm/services/llm.service.js";
+import { SafetyService } from "../../llm/services/safety.service.js";
+import { FallbackService } from "../../llm/services/fallback.service.js";
 
 // ============================
 // Test helpers
@@ -169,6 +172,51 @@ describe("SBAR Template Service", () => {
     // Validate it passes SBAR validator
     const validation = validateSbar(handoff);
     expect(validation.valid).toBe(true);
+  });
+});
+
+describe("HandoffBuilderService", () => {
+  it("uses template fallback when openai handoff provider is unavailable", async () => {
+    const llmService = new LLMService(
+      {
+        activeProvider: "openai",
+        fallbackOrder: ["openai", "mock"],
+        primaryTimeoutMs: 100,
+        secondaryTimeoutMs: 100,
+        hardWallMs: 100,
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+        openai: {
+          apiKey: null,
+          baseUrl: "https://api.openai.com/v1",
+          models: { checklist: "gpt-4.1-mini", handoff: "gpt-4.1-mini" },
+        },
+        circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
+        tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
+        temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
+        warnings: [],
+      },
+      new SafetyService(),
+      new FallbackService({ failureThreshold: 3, cooldownMs: 300_000 }),
+    );
+    const builder = new HandoffBuilderService(llmService);
+
+    const handoff = await builder.buildHandoff(
+      "Patient reports increased work of breathing.",
+      "Shortness of breath",
+      makeResponses(["vitals_bp", "spo2"]),
+      "Jane RN",
+      "555-0100",
+      "Provider callback requested",
+    );
+
+    expect(handoff._model).toBe("template-fallback");
+    expect(handoff._fallbackUsed).toBe(true);
+    expect(handoff._provider).toBe("template-fallback");
   });
 });
 

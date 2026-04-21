@@ -169,9 +169,20 @@ function formatHandoffText(handoff: {
 function extractProviderMetadata(handoff: unknown): ProviderMetadata {
   const h = handoff as Record<string, unknown>;
   return {
+    provider: typeof h._provider === "string" ? h._provider : "template-fallback",
     model: typeof h._model === "string" ? h._model : "template-fallback",
     tokens: typeof h._tokens === "number" ? h._tokens : 0,
+    promptTokens: typeof h._promptTokens === "number" ? h._promptTokens : 0,
+    completionTokens: typeof h._completionTokens === "number" ? h._completionTokens : 0,
+    promptId: typeof h._promptId === "string" ? h._promptId : "template-fallback",
+    promptVersion: typeof h._promptVersion === "number" ? h._promptVersion : 1,
     latencyMs: typeof h._latencyMs === "number" ? h._latencyMs : 0,
     fallbackUsed: typeof h._fallbackUsed === "boolean" ? h._fallbackUsed : true,
+    fallbackReason:
+      typeof h._fallbackReason === "string" || h._fallbackReason === null
+        ? (h._fallbackReason as string | null)
+        : "provider_error",
+    providerState: typeof h._providerState === "string" ? h._providerState : "unavailable",
+    generatedAt: typeof h._generatedAt === "string" ? h._generatedAt : new Date().toISOString(),
   };
 }

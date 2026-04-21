@@ -4,23 +4,37 @@
 
 import type { ILLMAdapter } from "../interfaces/llm-adapter.interface.js";
 import { MockAdapter } from "./mock.adapter.js";
-import { OpenAIAdapter } from "./openai.adapter.js";
+import { OpenAIAdapter, type OpenAIAdapterConfig } from "./openai.adapter.js";
 import { GeminiAdapter } from "./gemini.adapter.js";
 
-const adapterRegistry: Record<string, () => ILLMAdapter> = {
+export interface AdapterFactoryConfig {
+  openai?: OpenAIAdapterConfig;
+}
+
+const adapterRegistry: Record<string, (config?: AdapterFactoryConfig) => ILLMAdapter> = {
   mock: () => new MockAdapter(),
-  openai: () => new OpenAIAdapter(),
+  openai: (config) =>
+    new OpenAIAdapter(
+      config?.openai ?? {
+        apiKey: process.env.OPENAI_API_KEY?.trim() || null,
+        baseUrl: process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
+        models: {
+          checklist: process.env.OPENAI_MODEL_CHECKLIST?.trim() || "gpt-4.1-mini",
+          handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
+        },
+      },
+    ),
   gemini: () => new GeminiAdapter(),
 };
 
-export function createAdapter(name: string): ILLMAdapter {
+export function createAdapter(name: string, config?: AdapterFactoryConfig): ILLMAdapter {
   const factory = adapterRegistry[name];
   if (!factory) {
     throw new Error(
       `Unknown LLM adapter: "${name}". Available: ${Object.keys(adapterRegistry).join(", ")}`,
     );
   }
-  return factory();
+  return factory(config);
 }
 
 export function listAdapters(): string[] {

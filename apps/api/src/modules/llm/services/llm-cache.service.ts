@@ -1,14 +1,13 @@
 /** In-memory response cache with TTL for LLM call deduplication. */
 
 import { createHash } from "node:crypto";
+import type { LLMCallResult } from "../types/llm.types.js";
 
-interface CacheEntry<T> {
-  data: T;
-  provider: string;
-  model: string;
-  tokensUsed: number;
+type CacheEntry<T> = Omit<LLMCallResult<T>, "latencyMs" | "cacheHit" | "disclaimer"> & {
   expiresAt: number;
-}
+};
+
+type CacheResult<T> = Omit<CacheEntry<T>, "expiresAt">;
 
 export class LLMCacheService {
   private readonly cache = new Map<string, CacheEntry<unknown>>();
@@ -24,22 +23,23 @@ export class LLMCacheService {
     return createHash("sha256").update(raw).digest("hex");
   }
 
-  get<T>(key: string): CacheEntry<T> | undefined {
+  get<T>(key: string): CacheResult<T> | undefined {
     const entry = this.cache.get(key) as CacheEntry<T> | undefined;
     if (!entry) return undefined;
     if (Date.now() > entry.expiresAt) {
       this.cache.delete(key);
       return undefined;
     }
-    return entry;
+    const { expiresAt: _expiresAt, ...value } = entry;
+    return value;
   }
 
-  set<T>(key: string, data: T, provider: string, model: string, tokensUsed: number): void {
+  set<T>(
+    key: string,
+    value: Omit<LLMCallResult<T>, "latencyMs" | "cacheHit" | "disclaimer">,
+  ): void {
     this.cache.set(key, {
-      data,
-      provider,
-      model,
-      tokensUsed,
+      ...value,
       expiresAt: Date.now() + this.ttlMs,
     });
   }

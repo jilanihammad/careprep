@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { MockAdapter } from "../adapters/mock.adapter.js";
 import { SafetyService } from "../services/safety.service.js";
 import { FallbackService } from "../services/fallback.service.js";
@@ -11,9 +11,49 @@ import {
 } from "../fallback-checklists/index.js";
 import { COMPLAINT_CATEGORIES, DISCLAIMER } from "../types/llm.types.js";
 import type { ComplaintCategory } from "../types/llm.types.js";
-import type { LLMConfig } from "../config/llm.config.js";
+import { loadLLMConfig, type LLMConfig } from "../config/llm.config.js";
 import { getActivePrompt, renderPrompt, listPrompts } from "../prompts/prompt-registry.js";
+import { validateEnv } from "@careprep/shared";
 import { z } from "zod";
+
+function makeConfig(overrides: Partial<LLMConfig> = {}): LLMConfig {
+  return {
+    activeProvider: "mock",
+    fallbackOrder: ["mock"],
+    primaryTimeoutMs: 6000,
+    secondaryTimeoutMs: 5000,
+    hardWallMs: 8000,
+    capabilities: {
+      classification: true,
+      checklist: true,
+      summary: true,
+      handoff: true,
+    },
+    openai: {
+      apiKey: null,
+      baseUrl: "https://api.openai.com/v1",
+      models: {
+        checklist: "gpt-4.1-mini",
+        handoff: "gpt-4.1-mini",
+      },
+    },
+    circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
+    tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
+    temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
+    warnings: [],
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.LLM_ADAPTER;
+  delete process.env.LLM_FALLBACK_ORDER;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_MODEL_CHECKLIST;
+  delete process.env.OPENAI_MODEL_HANDOFF;
+});
 
 // ============================
 // Mock Adapter Tests
@@ -195,16 +235,7 @@ describe("FallbackService", () => {
 // LLM Service Integration Tests (Fallback Chain)
 // ============================
 describe("LLMService", () => {
-  const baseConfig: LLMConfig = {
-    activeProvider: "mock",
-    fallbackOrder: ["mock"],
-    primaryTimeoutMs: 6000,
-    secondaryTimeoutMs: 5000,
-    hardWallMs: 8000,
-    circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
-    tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
-    temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
-  };
+  const baseConfig = makeConfig();
 
   it("classifies complaint via mock adapter", async () => {
     const safety = new SafetyService();
@@ -214,6 +245,7 @@ describe("LLMService", () => {
     const result = await service.classifyComplaint("patient has chest pain");
     expect(result.data.complaintCategory).toBe("CHEST_PAIN");
     expect(result.provider).toBe("mock");
+    expect(result.promptId).toBe("classify-complaint");
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
@@ -224,6 +256,7 @@ describe("LLMService", () => {
 
     const result = await service.generateChecklist("fever and chills", "FEVER");
     expect(result.data.sections.length).toBeGreaterThan(0);
+    expect(result.promptVersion).toBe(1);
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
@@ -244,6 +277,7 @@ describe("LLMService", () => {
 
     const result = await service.generateHandoff("Patient reports dizziness");
     expect(result.data.situation).toBeTruthy();
+    expect(result.generatedAt).toBeTruthy();
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
@@ -253,29 +287,211 @@ describe("LLMService", () => {
 
     // Use a config with only a failing provider
     const failConfig: LLMConfig = {
-      ...baseConfig,
+      ...makeConfig(),
+      activeProvider: "openai",
       fallbackOrder: ["openai"],
+      capabilities: {
+        classification: false,
+        checklist: true,
+        summary: false,
+        handoff: true,
+      },
     };
     const service = new LLMService(failConfig, safety, fb);
 
     const result = await service.generateChecklist("shortness of breath", "SHORTNESS_OF_BREATH");
     expect(result.provider).toBe("deterministic");
     expect(result.fallbackUsed).toBe(true);
+    expect(result.fallbackReason).toBe("missing_api_key");
     expect(result.data.complaintCategory).toBe("SHORTNESS_OF_BREATH");
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
-  it("throws when all providers fail for non-checklist operations", async () => {
+  it("throws when launch-disabled capability is requested on openai path", async () => {
     const safety = new SafetyService();
     const fb = new FallbackService({ failureThreshold: 1, cooldownMs: 300_000 });
 
-    const failConfig: LLMConfig = {
-      ...baseConfig,
-      fallbackOrder: ["openai"],
-    };
+    const failConfig = makeConfig({
+      activeProvider: "openai",
+      fallbackOrder: ["openai", "mock"],
+      capabilities: {
+        classification: false,
+        checklist: true,
+        summary: false,
+        handoff: true,
+      },
+    });
     const service = new LLMService(failConfig, safety, fb);
 
-    await expect(service.classifyComplaint("test")).rejects.toThrow("All LLM providers failed");
+    await expect(service.classifyComplaint("test")).rejects.toThrow(
+      "LLM capability disabled at launch for classification",
+    );
+  });
+
+  it("disables freeform summary generation on the openai launch path", async () => {
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai", "mock"],
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    await expect(service.generateSummary("notes")).rejects.toThrow(
+      "LLM capability disabled at launch for summary",
+    );
+  });
+
+  it("uses configured openai path for checklist generation", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: "gpt-4.1-mini",
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                complaintCategory: "CHEST_PAIN",
+                sections: [
+                  {
+                    title: "Assessment",
+                    questions: [
+                      { text: "When did pain begin?", type: "TIMESTAMP", required: true },
+                    ],
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai", "mock"],
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+        openai: {
+          apiKey: "test-key",
+          baseUrl: "https://api.openai.com/v1",
+          models: { checklist: "gpt-4.1-mini", handoff: "gpt-4.1-mini" },
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateChecklist("Chest pain radiating to arm", "CHEST_PAIN");
+    expect(result.provider).toBe("openai");
+    expect(result.model).toBe("gpt-4.1-mini");
+    expect(result.promptId).toBe("generate-checklist");
+    expect(result.promptTokens).toBe(20);
+    expect(result.completionTokens).toBe(10);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("downgrades to mock on invalid openai key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      text: async () => "Unauthorized",
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai", "mock"],
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+        openai: {
+          apiKey: "bad-key",
+          baseUrl: "https://api.openai.com/v1",
+          models: { checklist: "gpt-4.1-mini", handoff: "gpt-4.1-mini" },
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateChecklist("fall", "FALL");
+    expect(result.provider).toBe("mock");
+    expect(result.fallbackUsed).toBe(true);
+    expect(result.fallbackReason).toBe("invalid_api_key");
+    expect(result.providerState).toBe("unavailable");
+  });
+
+  it("downgrades to mock when openai times out inside checklist budget", async () => {
+    const fetchMock = vi.fn().mockImplementation((_input: unknown, init?: RequestInit) => {
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai", "mock"],
+        primaryTimeoutMs: 5,
+        secondaryTimeoutMs: 5,
+        hardWallMs: 25,
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+        openai: {
+          apiKey: "test-key",
+          baseUrl: "https://api.openai.com/v1",
+          models: { checklist: "gpt-4.1-mini", handoff: "gpt-4.1-mini" },
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateChecklist("shortness of breath", "SHORTNESS_OF_BREATH", undefined, {
+      timeoutMs: 10,
+    });
+    expect(result.provider).toBe("mock");
+    expect(result.fallbackReason).toBe("timeout");
+  });
+
+  it("does not leak internal cache TTL fields on cache-hit responses", async () => {
+    const safety = new SafetyService();
+    const fb = new FallbackService(baseConfig.circuitBreaker);
+    const service = new LLMService(baseConfig, safety, fb);
+
+    const first = await service.generateChecklist("fever and chills", "FEVER");
+    const second = await service.generateChecklist("fever and chills", "FEVER");
+
+    expect(first.cacheHit).toBe(false);
+    expect(second.cacheHit).toBe(true);
+    expect((second as unknown as Record<string, unknown>).expiresAt).toBeUndefined();
+    expect(second.promptId).toBe("generate-checklist");
   });
 });
 
@@ -407,16 +623,7 @@ describe("PromptRegistry", () => {
 // Disclaimer in All Outputs
 // ============================
 describe("Disclaimer presence", () => {
-  const config: LLMConfig = {
-    activeProvider: "mock",
-    fallbackOrder: ["mock"],
-    primaryTimeoutMs: 6000,
-    secondaryTimeoutMs: 5000,
-    hardWallMs: 8000,
-    circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
-    tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
-    temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
-  };
+  const config = makeConfig();
 
   it("disclaimer is in classification result", async () => {
     const service = new LLMService(
@@ -460,9 +667,58 @@ describe("Disclaimer presence", () => {
 
   it("disclaimer is in deterministic fallback result", async () => {
     const fb = new FallbackService({ failureThreshold: 1, cooldownMs: 300_000 });
-    const failConfig = { ...config, fallbackOrder: ["openai"] as string[] };
+    const failConfig = makeConfig({
+      activeProvider: "openai",
+      fallbackOrder: ["openai"],
+      capabilities: {
+        classification: false,
+        checklist: true,
+        summary: false,
+        handoff: true,
+      },
+    });
     const service = new LLMService(failConfig, new SafetyService(), fb);
     const result = await service.generateChecklist("SOB", "SHORTNESS_OF_BREATH");
     expect(result.disclaimer).toBe(DISCLAIMER);
+  });
+});
+
+describe("LLM config", () => {
+  it("filters placeholder providers from the launch fallback chain", () => {
+    process.env.LLM_ADAPTER = "openai";
+    process.env.LLM_FALLBACK_ORDER = "openai,gemini,mock";
+    process.env.OPENAI_API_KEY = "test-key";
+
+    const config = loadLLMConfig();
+    expect(config.activeProvider).toBe("openai");
+    expect(config.fallbackOrder).toEqual(["openai", "mock"]);
+    expect(config.capabilities.classification).toBe(false);
+  });
+
+  it("downgrades unsupported launch providers to mock", () => {
+    process.env.LLM_ADAPTER = "gemini";
+
+    const config = loadLLMConfig();
+    expect(config.activeProvider).toBe("mock");
+    expect(config.fallbackOrder).toEqual(["mock"]);
+    expect(config.warnings[0]).toContain("Unsupported launch provider");
+  });
+});
+
+describe("Secret isolation", () => {
+  it("keeps OPENAI_API_KEY out of the shared env contract", () => {
+    const env = validateEnv({
+      NODE_ENV: "development",
+      PORT: "3001",
+      DATABASE_URL: "https://example.com/db",
+      REDIS_URL: "https://example.com/redis",
+      JWT_SECRET: "1234567890123456",
+      JWT_EXPIRY: "30m",
+      EHR_ADAPTER: "mock",
+      LLM_ADAPTER: "openai",
+      OPENAI_API_KEY: "secret-value",
+    } as Record<string, string>);
+
+    expect("OPENAI_API_KEY" in env).toBe(false);
   });
 });
