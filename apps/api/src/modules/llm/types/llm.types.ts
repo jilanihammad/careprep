@@ -89,10 +89,48 @@ export interface ChecklistResult {
   sections: ChecklistSection[];
 }
 
+export interface SummaryInput {
+  complaint: string;
+  mode: "RAPID" | "FULL";
+  priority: "ROUTINE" | "URGENT" | "STAT";
+  patient: {
+    ageBand: string | null;
+    codeStatus: string | null;
+    allergiesSummary: string | null;
+  };
+  vitals: Array<{ label: string; value: string }>;
+  answeredResponses: Array<{ label: string; section: string; value: string }>;
+  urgencySupportFacts: string[];
+  missingCriticalData: string[];
+  warnings: string[];
+  clinicianRecommendation: string | null;
+}
+
 export interface SummaryResult {
   summary: string;
   keyFindings: string[];
   urgencyLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  clinicalSynthesis?: {
+    keyFindings?: string[];
+    urgencyRationale?: string[];
+    conciseNarrative?: string;
+  } | null;
+  communication?: {
+    sbar?: {
+      situation?: string;
+      background?: string;
+      assessment?: string;
+    } | null;
+    messageDraft?: {
+      opening?: string;
+      clinicalUpdate?: string;
+    } | null;
+    chartNoteDraft?: {
+      subjective?: string;
+      objective?: string;
+      assessment?: string;
+    } | null;
+  } | null;
 }
 
 export interface HandoffResult {

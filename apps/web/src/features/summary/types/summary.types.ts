@@ -1,23 +1,27 @@
-export type { SBARSection, SBARSummary, SummaryOutput } from "@careprep/shared";
+import type { SummaryOutput, SummaryCommunicationDraft } from "@careprep/shared";
+
+export type {
+  SummaryOutput,
+  SummaryCommunicationDraft,
+  SummaryCommunicationSegment,
+  SummaryContentSource,
+} from "@careprep/shared";
 
 export interface SummaryViewProps {
-  situation: string;
-  background: string;
-  assessment: string;
+  summary: SummaryOutput;
   recommendation: string;
-  nurseRecommendation: string;
-  generatedAt: string;
-  status: "draft" | "final";
+  onRecommendationChange: (value: string) => void;
+  isSavingRecommendation: boolean;
+  isGenerating: boolean;
+  onGenerate: () => void;
 }
 
-export interface SbarHandoffProps {
-  situation: string;
-  background: string;
-  assessment: string;
-  recommendation: string;
+export interface SummaryDraftPanelProps {
+  draft: SummaryCommunicationDraft;
 }
 
 export interface NurseRecommendationProps {
   value: string;
   onChange: (value: string) => void;
+  isSaving: boolean;
 }

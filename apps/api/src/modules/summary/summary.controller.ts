@@ -5,7 +5,10 @@
 import type { FastifyRequest, FastifyReply } from "fastify";
 import { ValidationError } from "@careprep/shared";
 import type { ISummaryService } from "./interfaces/summary-service.interface.js";
-import { generateSummarySchema } from "./dtos/generate-summary.dto.js";
+import {
+  generateSummarySchema,
+  updateRecommendationSchema,
+} from "./dtos/generate-summary.dto.js";
 import { SummaryGuardrailBlockedError } from "./services/summary.service.js";
 
 type SessionParams = { id: string };
@@ -41,25 +44,22 @@ export class SummaryController {
     }
   }
 
-  /** GET /sessions/:id/summary?version=latest|all|{n} */
+  /** GET /sessions/:id/summary */
   async getSummary(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
-    const query = request.query as { version?: string };
+    const result = await this.summaryService.getBySessionId(id);
+    await reply.send(result);
+  }
 
-    if (query.version) {
-      const version =
-        query.version === "latest" || query.version === "all"
-          ? query.version
-          : Number(query.version);
-      if (typeof version === "number" && (isNaN(version) || version < 1)) {
-        throw new ValidationError("version must be 'latest', 'all', or a positive integer");
-      }
-      const result = await this.summaryService.getByVersion(id, version);
-      await reply.send(result);
-      return;
+  /** PUT /sessions/:id/summary/recommendation */
+  async updateRecommendation(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as SessionParams;
+    const parsed = updateRecommendationSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      throw new ValidationError("Invalid clinician recommendation", parsed.error.flatten());
     }
 
-    const result = await this.summaryService.getBySessionId(id);
+    const result = await this.summaryService.updateRecommendation(id, parsed.data.nurseRecommendation);
     await reply.send(result);
   }
 

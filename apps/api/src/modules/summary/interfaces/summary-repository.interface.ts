@@ -1,24 +1,27 @@
-/**
- * Summary repository interface — persistence contract for summary data.
- */
-
-import type { SummaryStatus } from "../types/summary.types.js";
+import type { SummaryArtifact } from "../types/summary.types.js";
 
 export interface SessionSummaryData {
+  synthesisJson: SummaryArtifact | unknown | null;
+  clinicianRecommendation: string | null;
   summaryText: string | null;
   handoffText: string | null;
-  responsesJson: unknown;
-  status: string;
+}
+
+export interface SaveSummaryData {
+  sessionId: string;
+  synthesis: SummaryArtifact;
+  clinicianRecommendation: string | null;
+  summaryText: string | null;
+  handoffText: string | null;
+}
+
+export interface UpdateRecommendationData {
+  sessionId: string;
+  clinicianRecommendation: string | null;
 }
 
 export interface ISummaryRepository {
   getSession(sessionId: string): Promise<SessionSummaryData | null>;
-  saveSummary(
-    sessionId: string,
-    summaryText: string,
-    handoffText: string,
-    version: number,
-    providerMetadata?: unknown,
-  ): Promise<void>;
-  updateStatus(sessionId: string, status: SummaryStatus): Promise<void>;
+  saveSummary(data: SaveSummaryData): Promise<void>;
+  updateRecommendation(data: UpdateRecommendationData): Promise<void>;
 }

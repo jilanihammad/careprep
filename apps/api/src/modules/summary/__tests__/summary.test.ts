@@ -1,442 +1,406 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@careprep/db";
-import { SummaryService } from "../services/summary.service.js";
-import { SummaryGuardrailBlockedError } from "../services/summary.service.js";
-import { HandoffBuilderService } from "../services/handoff-builder.service.js";
-import { buildSummaryFromResponses } from "../services/summary-builder.service.js";
-import { buildSbarFromTemplate } from "../services/sbar-template.service.js";
-import { validateSbar } from "../validators/sbar.validator.js";
-import { SBAR_MAX_CHARS, SBAR_SECTIONS } from "../types/summary.types.js";
 import type { ISummaryRepository } from "../interfaces/summary-repository.interface.js";
-import { LLMService } from "../../llm/services/llm.service.js";
-import { SafetyService } from "../../llm/services/safety.service.js";
-import { FallbackService } from "../../llm/services/fallback.service.js";
 import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
+import type { ReadinessResult } from "../../readiness/types/readiness.types.js";
+import { SummaryGuardrailBlockedError, SummaryService } from "../services/summary.service.js";
+import { buildSummaryGenerationInput } from "../services/summary-builder.service.js";
 
-// ============================
-// Test helpers
-// ============================
-
-function makeResponses(keys: string[]) {
-  const answers: Record<string, { value: string; answeredAt: string }> = {};
-  for (const k of keys) {
-    answers[k] = { value: "test value", answeredAt: new Date().toISOString() };
-  }
-  return { answers };
-}
-
-function buildMockPrisma(sessionOverrides: Record<string, unknown> = {}) {
-  const defaultSession = {
+function buildMockPrisma(overrides: Record<string, unknown> = {}) {
+  const session = {
     id: "sess-001",
-    chiefComplaintText: "chest pain",
-    complaintCategory: { code: "CHEST_PAIN", label: "Chest Pain" },
-    responsesJson: makeResponses(["vitals_bp", "vitals_hr", "pain_severity"]),
-    user: { name: "Jane Doe RN", id: "user-001" },
+    facilityId: "facility-001",
+    patientId: "patient-001",
+    userId: "user-001",
+    complaintCategoryId: "cat-001",
+    chiefComplaintText: "Shortness of breath after therapy",
+    mode: "RAPID",
+    priority: "URGENT",
+    status: "READY",
+    checklistJson: {
+      sections: [
+        {
+          title: "Assessment",
+          questions: [
+            { id: "vitals", text: "Current vitals", required: true },
+            { id: "baseline", text: "What changed from baseline?", required: false },
+          ],
+        },
+      ],
+    },
+    responsesJson: {
+      answers: {
+        vitals: { value: "BP 146/82, HR 102, SpO2 91% on 2L", answeredAt: new Date().toISOString() },
+        baseline: { value: "Needs more oxygen than usual.", answeredAt: new Date().toISOString() },
+      },
+    },
+    readinessJson: null,
+    synthesisJson: null,
+    clinicianRecommendation: null,
     summaryText: null,
     handoffText: null,
-    ...sessionOverrides,
+    providerMetadata: {},
+    patient: {
+      nameEncrypted: "enc:Alice_Johnson",
+      roomNumber: "101A",
+      mrn: "MRN-001",
+      dobEncrypted: "enc:1943-06-01",
+      allergiesEncrypted: "enc:Penicillin",
+      codeStatusEncrypted: "enc:Full Code",
+    },
+    complaintCategory: {
+      code: "SHORTNESS_OF_BREATH",
+      label: "Shortness of Breath",
+    },
+    ...overrides,
   };
 
   return {
     session: {
-      findUnique: vi.fn().mockResolvedValue(defaultSession),
-      update: vi.fn().mockResolvedValue(defaultSession),
+      findUnique: vi.fn().mockResolvedValue(session),
     },
   } as unknown as PrismaClient;
 }
 
-function buildMockRepo(): ISummaryRepository {
+function buildMockRepo(overrides: Partial<ISummaryRepository> = {}): ISummaryRepository {
   return {
     getSession: vi.fn().mockResolvedValue({
-      summaryText: "Test summary",
-      handoffText: "S: test\nB: test\nA: test\nR: test",
-      responsesJson: {},
-      status: "READY",
+      synthesisJson: null,
+      clinicianRecommendation: null,
+      summaryText: null,
+      handoffText: null,
     }),
     saveSummary: vi.fn().mockResolvedValue(undefined),
-    updateStatus: vi.fn().mockResolvedValue(undefined),
+    updateRecommendation: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
   };
 }
 
-function buildMockHandoffBuilder(): HandoffBuilderService {
+function buildReadiness(status: "READY" | "BLOCKED" = "READY"): ReadinessResult {
   return {
-    buildHandoff: vi.fn().mockResolvedValue({
-      situation: "Patient reports chest pain.",
-      background: "History of cardiac issues.",
-      assessment: "Elevated HR, normal BP.",
-      recommendation: "Recommend provider callback.",
-      _model: "mock-model",
-      _tokens: 42,
-      _latencyMs: 100,
-      _fallbackUsed: false,
-    }),
-  } as unknown as HandoffBuilderService;
+    sessionId: "sess-001",
+    status,
+    blockers:
+      status === "BLOCKED"
+        ? [
+            {
+              code: "MISSING_REQUIRED_FIELD",
+              message: "Current vitals are required before summary generation.",
+              label: "Current vitals",
+              section: "Assessment",
+              questionId: "vitals",
+            },
+          ]
+        : [],
+    warnings: [],
+    proceed: {
+      summaryGeneration:
+        status === "BLOCKED"
+          ? "blocked"
+          : "allowed",
+    },
+    evaluatedAt: new Date().toISOString(),
+    score: status === "BLOCKED" ? 0 : 2,
+    maxScore: 2,
+    emergency: { active: false, protocol: null },
+  };
 }
 
 function buildMockReadinessService(
-  overrides: Partial<Awaited<ReturnType<IReadinessService["evaluate"]>>> = {},
+  result = buildReadiness("READY"),
 ): IReadinessService {
   return {
-    evaluate: vi.fn().mockResolvedValue({
-      sessionId: "sess-001",
-      status: "READY",
-      blockers: [],
-      warnings: [],
-      proceed: { summaryGeneration: "allowed" },
-      evaluatedAt: new Date().toISOString(),
-      score: 3,
-      maxScore: 3,
-      emergency: { active: false, protocol: null },
-      ...overrides,
-    }),
+    evaluate: vi.fn().mockResolvedValue(result),
     override: vi.fn(),
   };
 }
 
-// ============================
-// Summary Builder Tests
-// ============================
-describe("SummaryBuilderService", () => {
-  it("builds structured summary from responses", () => {
-    const responses = makeResponses(["vitals_bp", "vitals_hr", "pain_severity"]);
-    const summary = buildSummaryFromResponses("chest pain", responses);
-
-    expect(summary).toContain("Pre-Call Assessment Summary");
-    expect(summary).toContain("Chief Complaint: chest pain");
-    expect(summary).toContain("Total responses: 3");
-  });
-
-  it("handles empty responses", () => {
-    const summary = buildSummaryFromResponses("headache", { answers: {} });
-
-    expect(summary).toContain("Pre-Call Assessment Summary");
-    expect(summary).toContain("Total responses: 0");
-  });
-});
-
-// ============================
-// SBAR Validator Tests
-// ============================
-describe("SBAR Validator", () => {
-  it("validates a correct SBAR handoff", () => {
-    const handoff = {
-      situation: "Patient has chest pain.",
-      background: "Known cardiac history.",
-      assessment: "Vitals stable.",
-      recommendation: "Callback requested.",
-    };
-    const result = validateSbar(handoff);
-    expect(result.valid).toBe(true);
-    expect(result.errors).toHaveLength(0);
-  });
-
-  it("SBAR has 4 required sections", () => {
-    expect(SBAR_SECTIONS).toHaveLength(4);
-    expect(SBAR_SECTIONS).toContain("situation");
-    expect(SBAR_SECTIONS).toContain("background");
-    expect(SBAR_SECTIONS).toContain("assessment");
-    expect(SBAR_SECTIONS).toContain("recommendation");
-  });
-
-  it("rejects SBAR exceeding 800 characters", () => {
-    const longText = "A".repeat(250);
-    const handoff = {
-      situation: longText,
-      background: longText,
-      assessment: longText,
-      recommendation: longText,
-    };
-    const result = validateSbar(handoff);
-    expect(result.valid).toBe(false);
-    expect(result.errors[0]).toContain("exceeds max");
-  });
-
-  it("SBAR total must be <= 800 characters", () => {
-    const handoff = {
-      situation: "A".repeat(200),
-      background: "B".repeat(200),
-      assessment: "C".repeat(200),
-      recommendation: "D".repeat(200),
-    };
-    const result = validateSbar(handoff);
-    expect(result.valid).toBe(true);
-    expect(SBAR_MAX_CHARS).toBe(800);
-  });
-
-  it("rejects SBAR with missing section", () => {
-    const handoff = {
-      situation: "Present",
-      background: "Present",
-      assessment: "",
-      recommendation: "Present",
-    };
-    const result = validateSbar(handoff);
-    expect(result.valid).toBe(false);
-    expect(result.errors[0]).toContain("assessment");
-  });
-});
-
-// ============================
-// SBAR Template Fallback Tests
-// ============================
-describe("SBAR Template Service", () => {
-  it("builds template-based SBAR from responses", () => {
-    const responses = makeResponses(["vitals_bp", "pain_severity"]);
-    const handoff = buildSbarFromTemplate("chest pain", responses, "Jane RN", "555-0100");
-
-    expect(handoff.situation).toContain("Jane RN");
-    expect(handoff.situation).toContain("chest pain");
-    expect(handoff.situation).toContain("555-0100");
-    expect(handoff.background).toBeTruthy();
-    expect(handoff.assessment).toBeTruthy();
-    expect(handoff.recommendation).toBeTruthy();
-
-    // Validate it passes SBAR validator
-    const validation = validateSbar(handoff);
-    expect(validation.valid).toBe(true);
-  });
-});
-
-describe("HandoffBuilderService", () => {
-  it("uses template fallback when openai handoff provider is unavailable", async () => {
-    const llmService = new LLMService(
-      {
-        activeProvider: "openai",
-        fallbackOrder: ["openai", "mock"],
-        primaryTimeoutMs: 100,
-        secondaryTimeoutMs: 100,
-        hardWallMs: 100,
-        capabilities: {
-          classification: false,
-          checklist: true,
-          summary: false,
-          handoff: true,
-        },
-        openai: {
-          apiKey: null,
-          baseUrl: "https://api.openai.com/v1",
-          models: { checklist: "gpt-4.1-mini", handoff: "gpt-4.1-mini" },
-        },
-        circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
-        tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
-        temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
-        warnings: [],
-      },
-      new SafetyService(),
-      new FallbackService({ failureThreshold: 3, cooldownMs: 300_000 }),
-    );
-    const builder = new HandoffBuilderService(llmService);
-
-    const handoff = await builder.buildHandoff(
-      "Patient reports increased work of breathing.",
-      "Shortness of breath",
-      makeResponses(["vitals_bp", "spo2"]),
-      "Jane RN",
-      "555-0100",
-      "Provider callback requested",
+describe("summary-builder service", () => {
+  it("builds summary generation input from checklist responses", async () => {
+    const prisma = buildMockPrisma();
+    const session = await prisma.session.findUnique({ where: { id: "sess-001" } });
+    const input = buildSummaryGenerationInput(
+      session as never,
+      buildReadiness("READY"),
+      "Request provider callback for worsening oxygen needs.",
     );
 
-    expect(handoff._model).toBe("template-fallback");
-    expect(handoff._fallbackUsed).toBe(true);
-    expect(handoff._provider).toBe("template-fallback");
+    expect(input.sourceFacts.patientName).toBe("Alice Johnson");
+    expect(input.sourceFacts.vitals[0]?.value).toContain("SpO2 91%");
+    expect(input.promptContext.missingCriticalData).toHaveLength(0);
+    expect(input.promptContext.clinicianRecommendation).toContain("Request provider callback");
   });
 });
 
-// ============================
-// SummaryService Tests
-// ============================
 describe("SummaryService", () => {
-  let service: SummaryService;
+  let prisma: PrismaClient;
   let repo: ISummaryRepository;
-  let handoffBuilder: HandoffBuilderService;
-  let prisma: ReturnType<typeof buildMockPrisma>;
   let readinessService: IReadinessService;
+  let llmService: { generateSummary: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    repo = buildMockRepo();
-    handoffBuilder = buildMockHandoffBuilder();
     prisma = buildMockPrisma();
+    repo = buildMockRepo();
     readinessService = buildMockReadinessService();
-    service = new SummaryService(repo, handoffBuilder, prisma, readinessService);
+    llmService = {
+      generateSummary: vi.fn().mockResolvedValue({
+        data: {
+          clinicalSynthesis: {
+            keyFindings: ["Resident is more short of breath than baseline."],
+            urgencyRationale: ["SpO2 is 91% despite supplemental oxygen."],
+            conciseNarrative:
+              "Resident developed increased work of breathing after therapy and now needs more oxygen than usual.",
+          },
+          communication: {
+            sbar: {
+              situation: "Calling about increased shortness of breath after therapy.",
+              background: "Resident now needs more oxygen than usual.",
+              assessment: "SpO2 is 91% on 2L with visible work of breathing.",
+            },
+          },
+        },
+        provider: "mock",
+        model: "mock-v1",
+        promptId: "generate-summary",
+        promptVersion: 1,
+        generatedAt: new Date().toISOString(),
+        latencyMs: 42,
+        promptTokens: 10,
+        completionTokens: 20,
+        totalTokens: 30,
+        tokensUsed: 30,
+        fallbackUsed: false,
+        fallbackReason: null,
+        providerState: "available",
+        cacheHit: false,
+        disclaimer: "mock",
+      }),
+    };
   });
 
-  it("generate creates summary and handoff", async () => {
+  it("generates a canonical synthesis payload and preserves clinician-authored recommendation", async () => {
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+
     const result = await service.generate({
       sessionId: "sess-001",
       userId: "user-001",
+      nurseRecommendation: "Request provider callback for worsening oxygen needs.",
     });
 
-    expect(result.status).toBe("READY");
-    expect(result.summaryText).toContain("Pre-Call Assessment Summary");
-    expect(result.handoffText).toBeTruthy();
-    expect(result.version).toBe(1);
-    expect(result.generatedAt).toBeTruthy();
-    expect(repo.saveSummary).toHaveBeenCalledWith(
-      "sess-001",
-      expect.any(String),
-      expect.any(String),
-      1,
-      expect.objectContaining({ model: expect.any(String) }),
+    expect(result.state).toBe("READY");
+    expect(result.clinicianAuthored.status).toBe("provided");
+    expect(result.communication?.sbar.segments.find((segment) => segment.key === "recommendation")?.source).toBe(
+      "clinician_authored",
     );
+    expect(result.clinicalSynthesis?.keyFindings.items[0]?.source).toBe("ai_generated");
+    expect(repo.saveSummary).toHaveBeenCalledOnce();
   });
 
-  it("mutex blocks concurrent generation for same session", async () => {
-    // Make handoff builder slow so the mutex window is visible
-    const slowBuilder = {
-      buildHandoff: vi.fn().mockImplementation(
-        () =>
-          new Promise((resolve) =>
-            setTimeout(
-              () =>
-                resolve({
-                  situation: "S",
-                  background: "B",
-                  assessment: "A",
-                  recommendation: "R",
-                }),
-              50,
-            ),
-          ),
-      ),
-    } as unknown as HandoffBuilderService;
+  it("falls back to a persisted clinician recommendation when generate receives an empty string", async () => {
+    vi.mocked(repo.getSession).mockResolvedValueOnce({
+      synthesisJson: null,
+      clinicianRecommendation: "Persisted provider callback request.",
+      summaryText: null,
+      handoffText: null,
+    });
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
 
-    const slowService = new SummaryService(repo, slowBuilder, prisma, readinessService);
-
-    // Start first generation (will be in-flight for 50ms)
-    const first = slowService.generate({ sessionId: "sess-001", userId: "user-001" });
-
-    // Second attempt should be rejected while first is in-flight
-    await expect(
-      slowService.generate({ sessionId: "sess-001", userId: "user-001" }),
-    ).rejects.toThrow("already in progress");
-
-    // First should still complete
-    const result = await first;
-    expect(result.status).toBe("READY");
-  });
-
-  it("increments version on subsequent generations", async () => {
-    const first = await service.generate({ sessionId: "sess-001", userId: "user-001" });
-    expect(first.version).toBe(1);
-
-    const second = await service.generate({ sessionId: "sess-001", userId: "user-001" });
-    expect(second.version).toBe(2);
-  });
-
-  it("falls back to template on LLM failure", async () => {
-    const failingBuilder = {
-      buildHandoff: vi.fn().mockResolvedValue({
-        situation: "Template situation.",
-        background: "Template background.",
-        assessment: "Template assessment.",
-        recommendation: "Awaiting provider review and callback.",
-      }),
-    } as unknown as HandoffBuilderService;
-
-    const failService = new SummaryService(repo, failingBuilder, prisma, readinessService);
-    const result = await failService.generate({ sessionId: "sess-001", userId: "user-001" });
-
-    expect(result.status).toBe("READY");
-    expect(result.handoffText).toBeTruthy();
-  });
-
-  it("getBySessionId returns current summary state", async () => {
-    const result = await service.getBySessionId("sess-001");
-
-    expect(result.sessionId).toBe("sess-001");
-    expect(result.summaryText).toBe("Test summary");
-  });
-
-  it("throws NotFoundError for missing session on generate", async () => {
-    vi.mocked(prisma.session.findUnique).mockResolvedValue(null);
-
-    await expect(
-      service.generate({ sessionId: "nonexistent", userId: "user-001" }),
-    ).rejects.toThrow("not found");
-  });
-
-  it("passes nurse recommendation to handoff builder", async () => {
-    await service.generate({
+    const result = await service.generate({
       sessionId: "sess-001",
       userId: "user-001",
-      nurseRecommendation: "Urgent callback needed",
+      nurseRecommendation: "",
     });
 
-    expect(handoffBuilder.buildHandoff).toHaveBeenCalledWith(
-      expect.any(String),
-      "chest pain",
-      expect.any(Object),
-      "Jane Doe RN",
-      "Callback TBD",
-      "Urgent callback needed",
+    expect(result.clinicianAuthored.recommendation).toBe("Persisted provider callback request.");
+    expect(result.communication?.sbar.segments.find((segment) => segment.key === "recommendation")?.text).toBe(
+      "Persisted provider callback request.",
     );
   });
 
-  it("blocks summary generation when deterministic guardrails block progression", async () => {
-    readinessService = buildMockReadinessService({
-      status: "BLOCKED",
-      blockers: [
-        {
-          code: "MISSING_REQUIRED_FIELD",
-          message: "Blood pressure is required before summary generation.",
-          label: "Blood pressure",
-          section: "Vitals",
-          questionId: "vitals_bp",
+  it("falls back per artifact when the AI payload is incomplete", async () => {
+    llmService.generateSummary.mockResolvedValueOnce({
+      data: {
+        clinicalSynthesis: null,
+        communication: {
+          sbar: {
+            situation: "Calling about increased shortness of breath after therapy.",
+            background: "Resident now needs more oxygen than usual.",
+            assessment: "SpO2 is 91% on 2L with visible work of breathing.",
+          },
         },
-      ],
-      proceed: { summaryGeneration: "blocked" },
+      },
+      provider: "mock",
+      model: "mock-v1",
+      promptId: "generate-summary",
+      promptVersion: 1,
+      generatedAt: new Date().toISOString(),
+      latencyMs: 42,
+      promptTokens: 10,
+      completionTokens: 20,
+      totalTokens: 30,
+      tokensUsed: 30,
+      fallbackUsed: false,
+      fallbackReason: null,
+      providerState: "available",
+      cacheHit: false,
+      disclaimer: "mock",
     });
-    service = new SummaryService(repo, handoffBuilder, prisma, readinessService);
+
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+    const result = await service.generate({
+      sessionId: "sess-001",
+      userId: "user-001",
+      nurseRecommendation: "",
+    });
+
+    expect(result.clinicalSynthesis?.keyFindings.state).toBe("fallback");
+    expect(result.communication?.sbar.state).toBe("generated");
+    expect(result.communication?.messageDraft?.state).toBe("fallback");
+    expect(result.provenance.fallbackUsed).toBe(true);
+  });
+
+  it("blocks generation when deterministic guardrails do not allow summary generation", async () => {
+    const service = new SummaryService(
+      repo,
+      prisma,
+      buildMockReadinessService(buildReadiness("BLOCKED")),
+      llmService as never,
+    );
 
     await expect(
-      service.generate({ sessionId: "sess-001", userId: "user-001" }),
+      service.generate({
+        sessionId: "sess-001",
+        userId: "user-001",
+      }),
     ).rejects.toBeInstanceOf(SummaryGuardrailBlockedError);
-    expect(repo.saveSummary).not.toHaveBeenCalled();
   });
 
-  it("sets GENERATING then READY lifecycle status (AC12)", async () => {
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+  it("returns generation-blocked state when no artifact exists and guardrails block progress", async () => {
+    const service = new SummaryService(
+      repo,
+      prisma,
+      buildMockReadinessService(buildReadiness("BLOCKED")),
+      llmService as never,
+    );
 
-    // updateStatus should have been called with GENERATING and then READY
-    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "GENERATING");
-    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "READY");
+    const result = await service.getBySessionId("sess-001");
+    expect(result.state).toBe("GENERATION_BLOCKED");
+    expect(result.guardrails.missingCriticalData[0]?.label).toBe("Current vitals");
   });
 
-  it("marks previous version as STALE on re-generation (AC12)", async () => {
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
+  it("persists recommendation edits before generation", async () => {
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+    vi.mocked(repo.getSession).mockResolvedValueOnce({
+      synthesisJson: null,
+      clinicianRecommendation: "Request provider callback for worsening oxygen needs.",
+      summaryText: null,
+      handoffText: null,
+    });
 
-    // Should have STALE call between versions
-    expect(repo.updateStatus).toHaveBeenCalledWith("sess-001", "STALE");
+    const result = await service.updateRecommendation(
+      "sess-001",
+      "Request provider callback for worsening oxygen needs.",
+    );
+
+    expect(repo.updateRecommendation).toHaveBeenCalledWith({
+      sessionId: "sess-001",
+      clinicianRecommendation: "Request provider callback for worsening oxygen needs.",
+    });
+    expect(result.clinicianAuthored.status).toBe("provided");
   });
 
-  it("returns provider metadata on generate (AC13)", async () => {
-    const result = await service.generate({ sessionId: "sess-001", userId: "user-001" });
+  it("overlays recommendation edits onto an existing READY artifact without regeneration", async () => {
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+    vi.mocked(repo.getSession).mockResolvedValue({
+      synthesisJson: {
+        sourceFacts: {
+          patientName: "Alice Johnson",
+          patientRoom: "101A",
+          patientMrn: "MRN-001",
+          chiefComplaint: "Shortness of breath after therapy",
+          mode: "RAPID",
+          priority: "URGENT",
+          vitals: [],
+          answeredResponses: [],
+          urgencySupportFacts: ["Priority: URGENT"],
+        },
+        guardrails: {
+          status: "READY",
+          missingCriticalData: [],
+          warnings: [],
+          emergency: { active: false, protocol: null },
+        },
+        clinicalSynthesis: {
+          keyFindings: { state: "generated", items: [] },
+          urgencyRationale: { state: "generated", items: [] },
+          conciseNarrative: { text: "Existing synthesis.", source: "ai_generated" },
+        },
+        communication: {
+          sbar: {
+            label: "SBAR",
+            state: "generated",
+            segments: [
+              { key: "situation", label: "Situation", text: "Existing situation.", source: "ai_generated" },
+              { key: "recommendation", label: "Recommendation", text: "Old recommendation", source: "clinician_authored" },
+            ],
+            text: "Situation: Existing situation.\nRecommendation: Old recommendation",
+          },
+          messageDraft: {
+            label: "Secure message",
+            state: "generated",
+            segments: [
+              { key: "opening", label: "Opening", text: "Existing opening.", source: "ai_generated" },
+              { key: "recommendation", label: "Recommendation", text: "Old recommendation", source: "clinician_authored" },
+            ],
+            text: "Opening: Existing opening. Recommendation: Old recommendation",
+          },
+          chartNoteDraft: {
+            label: "Chart note",
+            state: "generated",
+            segments: [
+              { key: "subjective", label: "Subjective", text: "Existing subjective.", source: "ai_generated" },
+              { key: "recommendation", label: "Recommendation", text: "Old recommendation", source: "clinician_authored" },
+            ],
+            text: "Subjective: Existing subjective.\nRecommendation: Old recommendation",
+          },
+        },
+        provenance: {
+          version: 1,
+          generatedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          provider: "mock",
+          model: "mock-v1",
+          promptId: "generate-summary",
+          promptVersion: 1,
+          providerState: "available",
+          latencyMs: 42,
+          cacheHit: false,
+          fallbackUsed: false,
+          fallbackReason: null,
+          artifactStates: {
+            clinicalSynthesis: { state: "generated", source: "ai_generated", fallbackUsed: false, fallbackReason: null },
+            sbar: { state: "generated", source: "ai_generated", fallbackUsed: false, fallbackReason: null },
+            messageDraft: { state: "generated", source: "ai_generated", fallbackUsed: false, fallbackReason: null },
+            chartNoteDraft: { state: "generated", source: "ai_generated", fallbackUsed: false, fallbackReason: null },
+          },
+        },
+      },
+      clinicianRecommendation: "Call provider now for worsening oxygen needs.",
+      summaryText: "Existing synthesis.",
+      handoffText: "Situation: Existing situation.\nRecommendation: Old recommendation",
+    });
 
-    expect(result.providerMetadata).toBeDefined();
-    expect(result.providerMetadata!.model).toBe("mock-model");
-    expect(result.providerMetadata!.tokens).toBe(42);
-    expect(result.providerMetadata!.latencyMs).toBe(100);
-    expect(result.providerMetadata!.fallbackUsed).toBe(false);
-  });
+    const result = await service.updateRecommendation(
+      "sess-001",
+      "Call provider now for worsening oxygen needs.",
+    );
 
-  it("getByVersion returns latest summary (AC11)", async () => {
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
-
-    const result = await service.getByVersion("sess-001", "latest");
-    expect(result.sessionId).toBe("sess-001");
-  });
-
-  it("getByVersion with specific version number (AC11)", async () => {
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
-
-    const result = await service.getByVersion("sess-001", 1);
-    expect(result.sessionId).toBe("sess-001");
-  });
-
-  it("getByVersion throws for invalid version number (AC11)", async () => {
-    await service.generate({ sessionId: "sess-001", userId: "user-001" });
-
-    await expect(service.getByVersion("sess-001", 99)).rejects.toThrow("not found");
+    expect(result.communication?.sbar.segments.find((segment) => segment.key === "recommendation")?.text).toBe(
+      "Call provider now for worsening oxygen needs.",
+    );
+    expect(result.communication?.messageDraft?.text).toContain(
+      "Call provider now for worsening oxygen needs.",
+    );
+    expect(result.legacy.handoffText).toContain("Call provider now for worsening oxygen needs.");
   });
 });

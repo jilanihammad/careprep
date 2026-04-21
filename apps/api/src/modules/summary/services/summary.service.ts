@@ -1,26 +1,31 @@
-/**
- * Summary service — orchestrates summary generation lifecycle.
- * Manages: mutex (no concurrent generation), versioning, status transitions.
- * Lifecycle: NONE -> GENERATING -> READY -> STALE
- *
- * @sla Total generation completes in < 3 s end-to-end (LLM call + persistence).
- *      Handoff builder enforces a 500 ms LLM timeout with template fallback,
- *      leaving ample budget for DB writes and response serialisation.
- */
-
+import type { PrismaClient } from "@careprep/db";
+import type { SummaryOutput, SummaryArtifact, GenerateSummaryInput } from "../types/summary.types.js";
 import type { ISummaryService } from "../interfaces/summary-service.interface.js";
 import type { ISummaryRepository } from "../interfaces/summary-repository.interface.js";
-import type {
-  SummaryOutput,
-  GenerateSummaryInput,
-  ProviderMetadata,
-} from "../types/summary.types.js";
-import { buildSummaryFromResponses } from "./summary-builder.service.js";
-import type { HandoffBuilderService } from "./handoff-builder.service.js";
-import { NotFoundError, ConflictError } from "@careprep/shared";
-import type { PrismaClient } from "@careprep/db";
 import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
 import type { ReadinessResult } from "../../readiness/types/readiness.types.js";
+import type { LLMService } from "../../llm/services/llm.service.js";
+import type { SummaryResult } from "../../llm/types/llm.types.js";
+import {
+  ConflictError,
+  NotFoundError,
+  type SummaryContentSource,
+  type SummaryCommunicationDraft,
+  type SummaryCommunicationSegment,
+} from "@careprep/shared";
+import {
+  buildSummaryGenerationInput,
+  buildDeterministicClinicalFallback,
+  buildFallbackChartNote,
+  buildFallbackMessageDraft,
+  buildFallbackSbar,
+  buildLegacyHandoffText,
+  buildLegacySummaryText,
+  createArtifactState,
+  createEmptyArtifact,
+} from "./summary-builder.service.js";
+
+const AWAITING_RECOMMENDATION = "Awaiting clinician recommendation.";
 
 export class SummaryGuardrailBlockedError extends Error {
   constructor(public readonly guardrails: ReadinessResult) {
@@ -31,175 +36,643 @@ export class SummaryGuardrailBlockedError extends Error {
 
 export class SummaryService implements ISummaryService {
   private readonly generating = new Set<string>();
-  private readonly versions = new Map<string, number>();
-  private readonly statuses = new Map<string, "NONE" | "GENERATING" | "READY" | "STALE">();
 
   constructor(
     private readonly repo: ISummaryRepository,
-    private readonly handoffBuilder: HandoffBuilderService,
     private readonly prisma: PrismaClient,
     private readonly readinessService: IReadinessService,
+    private readonly llmService: LLMService,
   ) {}
 
   async generate(input: GenerateSummaryInput): Promise<SummaryOutput> {
-    // Mutex: prevent concurrent generation for the same session
-    // Must be set BEFORE any async work to prevent race conditions
     if (this.generating.has(input.sessionId)) {
       throw new ConflictError("Summary generation already in progress for this session");
     }
     this.generating.add(input.sessionId);
 
-    // AC12 — mark lifecycle as GENERATING
-    this.statuses.set(input.sessionId, "GENERATING");
-    await this.repo.updateStatus(input.sessionId, "GENERATING");
-
     try {
+      const session = await this.getSessionRecord(input.sessionId);
       const guardrails = await this.readinessService.evaluate(input.sessionId);
-      if (guardrails.proceed?.summaryGeneration === "blocked") {
-        this.statuses.set(input.sessionId, "NONE");
-        await this.repo.updateStatus(input.sessionId, "NONE");
+      if ((guardrails.proceed?.summaryGeneration ?? "blocked") !== "allowed") {
         throw new SummaryGuardrailBlockedError(guardrails);
       }
 
-      const session = await this.prisma.session.findUnique({
-        where: { id: input.sessionId },
-        include: { complaintCategory: true, user: true },
-      });
-      if (!session) throw new NotFoundError("Session", input.sessionId);
-      const responses = (session.responsesJson as {
-        answers: Record<string, { value: unknown; answeredAt: string; skipped?: boolean }>;
-      }) ?? { answers: {} };
+      const persisted = await this.repo.getSession(input.sessionId);
+      const requestRecommendation = normalizeRecommendation(input.nurseRecommendation ?? null);
+      const recommendation =
+        requestRecommendation ??
+        normalizeRecommendation(
+          persisted?.clinicianRecommendation ?? session.clinicianRecommendation ?? null,
+        );
+      const generationInput = buildSummaryGenerationInput(session, guardrails, recommendation);
+      const currentVersion =
+        ((persisted?.synthesisJson as SummaryArtifact | null)?.provenance.version ?? 0);
+      const synthesis = await this.generateArtifact(generationInput, currentVersion + 1, recommendation);
 
-      // Build structured summary from responses
-      const summaryText = buildSummaryFromResponses(session.chiefComplaintText, responses);
-
-      // Build SBAR handoff (LLM with template fallback)
-      const handoff = await this.handoffBuilder.buildHandoff(
-        summaryText,
-        session.chiefComplaintText,
-        responses,
-        session.user.name,
-        "Callback TBD",
-        input.nurseRecommendation,
-      );
-
-      const handoffText = formatHandoffText(handoff);
-
-      // Collect LLM provider metadata (AC13)
-      const providerMeta: ProviderMetadata = extractProviderMetadata(handoff);
-
-      // Version tracking — mark previous version as STALE (AC12)
-      const previousVersion = this.versions.get(input.sessionId) ?? 0;
-      if (previousVersion > 0) {
-        this.statuses.set(input.sessionId, "STALE");
-        await this.repo.updateStatus(input.sessionId, "STALE");
-      }
-
-      const currentVersion = previousVersion + 1;
-      this.versions.set(input.sessionId, currentVersion);
-
-      // Persist — include provider metadata
-      await this.repo.saveSummary(
-        input.sessionId,
-        summaryText,
-        handoffText,
-        currentVersion,
-        providerMeta,
-      );
-
-      // AC12 — mark lifecycle as READY
-      this.statuses.set(input.sessionId, "READY");
-      await this.repo.updateStatus(input.sessionId, "READY");
-
-      const now = new Date().toISOString();
-      return {
+      await this.repo.saveSummary({
         sessionId: input.sessionId,
-        status: "READY",
-        summaryText,
-        handoffText,
-        version: currentVersion,
-        generatedAt: now,
-        providerMetadata: providerMeta,
-      };
+        synthesis,
+        clinicianRecommendation: recommendation,
+        summaryText: buildLegacySummaryText(synthesis),
+        handoffText: buildLegacyHandoffText(synthesis),
+      });
+
+      return this.buildOutput(input.sessionId, "READY", synthesis, recommendation);
     } finally {
       this.generating.delete(input.sessionId);
     }
   }
 
   async getBySessionId(sessionId: string): Promise<SummaryOutput> {
-    const data = await this.repo.getSession(sessionId);
-    if (!data) throw new NotFoundError("Session", sessionId);
+    const session = await this.getSessionRecord(sessionId);
+    const persisted = await this.repo.getSession(sessionId);
+    const recommendation = normalizeRecommendation(
+      persisted?.clinicianRecommendation ?? session.clinicianRecommendation ?? null,
+    );
 
-    const version = this.versions.get(sessionId) ?? 0;
-    const status = this.statuses.get(sessionId) ?? (data.summaryText ? "READY" : "NONE");
+    if (persisted?.synthesisJson) {
+      return this.buildOutput(
+        sessionId,
+        "READY",
+        persisted.synthesisJson as SummaryArtifact,
+        recommendation,
+      );
+    }
 
-    return {
-      sessionId,
-      status,
-      summaryText: data.summaryText,
-      handoffText: data.handoffText,
-      version,
-      generatedAt: data.summaryText ? new Date().toISOString() : null,
-    };
+    const guardrails = await this.readinessService.evaluate(sessionId);
+    const baseArtifact = createEmptyArtifact(0);
+    const baseInput = buildSummaryGenerationInput(session, guardrails, recommendation);
+    baseArtifact.sourceFacts = baseInput.sourceFacts;
+    baseArtifact.guardrails = baseInput.guardrails;
+    baseArtifact.provenance.updatedAt = new Date().toISOString();
+
+    if (persisted?.summaryText || persisted?.handoffText) {
+      const legacyArtifact = this.buildLegacyArtifact(
+        baseArtifact,
+        persisted.summaryText,
+        persisted.handoffText,
+      );
+      return this.buildOutput(sessionId, "READY", legacyArtifact, recommendation);
+    }
+
+    if (this.generating.has(sessionId)) {
+      return this.buildOutput(sessionId, "GENERATING", baseArtifact, recommendation);
+    }
+
+    if ((guardrails.proceed?.summaryGeneration ?? "blocked") !== "allowed") {
+      return this.buildOutput(sessionId, "GENERATION_BLOCKED", baseArtifact, recommendation);
+    }
+
+    return this.buildOutput(sessionId, "NO_ARTIFACT", baseArtifact, recommendation);
   }
 
-  /** AC11 — Retrieve summary by version: "latest", "all", or a specific number. */
-  async getByVersion(
-    sessionId: string,
-    version: "latest" | "all" | number,
-  ): Promise<SummaryOutput> {
-    if (version === "all" || version === "latest") {
-      // Both resolve to current latest for in-memory version tracking
-      return this.getBySessionId(sessionId);
-    }
-
-    // Specific version — verify it exists
-    const currentVersion = this.versions.get(sessionId) ?? 0;
-    if (version < 1 || version > currentVersion) {
-      throw new NotFoundError("Summary version", String(version));
-    }
-
-    // For the current version, return the stored summary
+  async updateRecommendation(sessionId: string, recommendation: string): Promise<SummaryOutput> {
+    await this.getSessionRecord(sessionId);
+    await this.repo.updateRecommendation({
+      sessionId,
+      clinicianRecommendation: normalizeRecommendation(recommendation),
+    });
     return this.getBySessionId(sessionId);
   }
 
   async getHandoff(sessionId: string): Promise<SummaryOutput> {
     return this.getBySessionId(sessionId);
   }
+
+  private async generateArtifact(
+    input: ReturnType<typeof buildSummaryGenerationInput>,
+    version: number,
+    recommendation: string | null,
+  ): Promise<SummaryArtifact> {
+    const fallbackRecommendation = recommendation ?? AWAITING_RECOMMENDATION;
+    const fallbackClinical = buildDeterministicClinicalFallback(input);
+    const fallbackSbar = buildFallbackSbar(input, fallbackRecommendation);
+    const fallbackMessage = buildFallbackMessageDraft(input, fallbackRecommendation);
+    const fallbackChart = buildFallbackChartNote(input, fallbackRecommendation);
+
+    let llmResult:
+      | Awaited<ReturnType<LLMService["generateSummary"]>>
+      | null = null;
+    let llmErrorReason: string | null = null;
+
+    try {
+      llmResult = await this.llmService.generateSummary(input.promptContext);
+    } catch (error) {
+      llmErrorReason = error instanceof Error ? error.message : "provider_error";
+    }
+
+    const clinicalSynthesis = this.resolveClinicalSynthesis(
+      llmResult?.data,
+      fallbackClinical,
+      llmResult?.fallbackReason ?? llmErrorReason,
+    );
+    const sbar = this.resolveSbar(
+      llmResult?.data,
+      fallbackSbar,
+      fallbackRecommendation,
+      llmResult?.fallbackReason ?? llmErrorReason,
+    );
+    const messageDraft = this.resolveMessageDraft(
+      llmResult?.data,
+      fallbackMessage,
+      fallbackRecommendation,
+      llmResult?.fallbackReason ?? llmErrorReason,
+    );
+    const chartNoteDraft = this.resolveChartNoteDraft(
+      llmResult?.data,
+      fallbackChart,
+      fallbackRecommendation,
+      llmResult?.fallbackReason ?? llmErrorReason,
+    );
+
+    const anyFallback =
+      clinicalSynthesis.state === "fallback" ||
+      sbar.state === "fallback" ||
+      messageDraft.state === "fallback" ||
+      chartNoteDraft.state === "fallback";
+
+    return {
+      sourceFacts: input.sourceFacts,
+      guardrails: input.guardrails,
+      clinicalSynthesis: {
+        keyFindings: {
+          items: clinicalSynthesis.keyFindings,
+          state: clinicalSynthesis.state,
+        },
+        urgencyRationale: {
+          items: clinicalSynthesis.urgencyRationale,
+          state: clinicalSynthesis.state,
+        },
+        conciseNarrative: clinicalSynthesis.conciseNarrative,
+      },
+      communication: {
+        sbar,
+        messageDraft,
+        chartNoteDraft,
+      },
+      provenance: {
+        version,
+        generatedAt: llmResult?.generatedAt ?? new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        provider: llmResult?.provider ?? (anyFallback ? "deterministic" : null),
+        model: llmResult?.model ?? (anyFallback ? "template-fallback" : null),
+        promptId: llmResult?.promptId ?? null,
+        promptVersion: llmResult?.promptVersion ?? null,
+        providerState: llmResult?.providerState ?? (anyFallback ? "unavailable" : null),
+        latencyMs: llmResult?.latencyMs ?? null,
+        cacheHit: llmResult?.cacheHit ?? false,
+        fallbackUsed: anyFallback || llmResult?.fallbackUsed === true,
+        fallbackReason: llmResult?.fallbackReason ?? llmErrorReason,
+        artifactStates: {
+          clinicalSynthesis: createArtifactState(
+            clinicalSynthesis.state,
+            clinicalSynthesis.state === "generated" ? "ai_generated" : "template_fallback",
+            clinicalSynthesis.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
+          ),
+          sbar: createArtifactState(
+            sbar.state,
+            sbar.state === "generated" ? "ai_generated" : "template_fallback",
+            sbar.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
+          ),
+          messageDraft: createArtifactState(
+            messageDraft.state,
+            messageDraft.state === "generated" ? "ai_generated" : "template_fallback",
+            messageDraft.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
+          ),
+          chartNoteDraft: createArtifactState(
+            chartNoteDraft.state,
+            chartNoteDraft.state === "generated" ? "ai_generated" : "template_fallback",
+            chartNoteDraft.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
+          ),
+        },
+      },
+    };
+  }
+
+  private resolveClinicalSynthesis(
+    llmData: SummaryResult | null | undefined,
+    fallback: ReturnType<typeof buildDeterministicClinicalFallback>,
+    fallbackReason: string | null,
+  ) {
+    const generated = llmData?.clinicalSynthesis;
+    const keyFindings = generated?.keyFindings?.filter(isNonEmptyString) ?? [];
+    const urgencyRationale = generated?.urgencyRationale?.filter(isNonEmptyString) ?? [];
+    const conciseNarrative = generated?.conciseNarrative?.trim();
+
+    if (keyFindings.length > 0 && urgencyRationale.length > 0 && conciseNarrative) {
+      return {
+        state: "generated" as const,
+        keyFindings: keyFindings.map((text) => ({ text, source: "ai_generated" as const })),
+        urgencyRationale: urgencyRationale.map((text) => ({ text, source: "ai_generated" as const })),
+        conciseNarrative: {
+          text: conciseNarrative,
+          source: "ai_generated" as const,
+        },
+        fallbackReason,
+      };
+    }
+
+    return {
+      state: "fallback" as const,
+      ...fallback,
+      fallbackReason,
+    };
+  }
+
+  private resolveSbar(
+    llmData: SummaryResult | null | undefined,
+    fallback: SummaryCommunicationDraft,
+    recommendation: string,
+    _fallbackReason: string | null,
+  ): SummaryCommunicationDraft {
+    const generated = llmData?.communication?.sbar;
+    const sections = [
+      { key: "situation", label: "Situation", text: generated?.situation },
+      { key: "background", label: "Background", text: generated?.background },
+      { key: "assessment", label: "Assessment", text: generated?.assessment },
+    ];
+
+    if (sections.every((section) => isNonEmptyString(section.text))) {
+      const segments: SummaryCommunicationSegment[] = [
+        ...sections.map((section) => ({
+          key: section.key,
+          label: section.label,
+          text: section.text!.trim(),
+          source: "ai_generated" as const,
+        })),
+        {
+          key: "recommendation",
+          label: "Recommendation",
+          text: recommendation,
+          source: this.getRecommendationSource(recommendation),
+        },
+      ];
+      return {
+        label: "SBAR",
+        state: "generated",
+        segments,
+        text: segments.map((segment) => `${segment.label}: ${segment.text}`).join("\n"),
+      };
+    }
+
+    return {
+      ...fallback,
+      state: "fallback",
+      text: fallback.text,
+      segments: fallback.segments.map((segment) =>
+        segment.key === "recommendation"
+          ? { ...segment, text: recommendation, source: this.getRecommendationSource(recommendation) }
+          : segment,
+      ),
+    };
+  }
+
+  private resolveMessageDraft(
+    llmData: SummaryResult | null | undefined,
+    fallback: SummaryCommunicationDraft,
+    recommendation: string,
+    _fallbackReason: string | null,
+  ): SummaryCommunicationDraft {
+    const generated = llmData?.communication?.messageDraft;
+    if (isNonEmptyString(generated?.opening) && isNonEmptyString(generated?.clinicalUpdate)) {
+      const segments: SummaryCommunicationSegment[] = [
+        {
+          key: "opening",
+          label: "Opening",
+          text: generated.opening.trim(),
+          source: "ai_generated",
+        },
+        {
+          key: "clinical-update",
+          label: "Clinical update",
+          text: generated.clinicalUpdate.trim(),
+          source: "ai_generated",
+        },
+        {
+          key: "recommendation",
+          label: "Recommendation",
+          text: recommendation,
+          source: this.getRecommendationSource(recommendation),
+        },
+      ];
+      return {
+        label: "Secure message",
+        state: "generated",
+        segments,
+        text: segments.map((segment) => `${segment.label}: ${segment.text}`).join(" "),
+      };
+    }
+
+    return {
+      ...fallback,
+      segments: fallback.segments.map((segment) =>
+        segment.key === "recommendation"
+          ? { ...segment, text: recommendation, source: this.getRecommendationSource(recommendation) }
+          : segment,
+      ),
+      text: fallback.segments
+        .map((segment) =>
+          `${segment.label}: ${
+            segment.key === "recommendation" ? recommendation : segment.text
+          }`,
+        )
+        .join(" "),
+    };
+  }
+
+  private resolveChartNoteDraft(
+    llmData: SummaryResult | null | undefined,
+    fallback: SummaryCommunicationDraft,
+    recommendation: string,
+    _fallbackReason: string | null,
+  ): SummaryCommunicationDraft {
+    const generated = llmData?.communication?.chartNoteDraft;
+    if (
+      isNonEmptyString(generated?.subjective) &&
+      isNonEmptyString(generated?.objective) &&
+      isNonEmptyString(generated?.assessment)
+    ) {
+      const segments: SummaryCommunicationSegment[] = [
+        {
+          key: "subjective",
+          label: "Subjective",
+          text: generated.subjective.trim(),
+          source: "ai_generated",
+        },
+        {
+          key: "objective",
+          label: "Objective",
+          text: generated.objective.trim(),
+          source: "ai_generated",
+        },
+        {
+          key: "assessment",
+          label: "Assessment",
+          text: generated.assessment.trim(),
+          source: "ai_generated",
+        },
+        {
+          key: "recommendation",
+          label: "Recommendation",
+          text: recommendation,
+          source: this.getRecommendationSource(recommendation),
+        },
+      ];
+      return {
+        label: "Chart note",
+        state: "generated",
+        segments,
+        text: segments.map((segment) => `${segment.label}: ${segment.text}`).join("\n"),
+      };
+    }
+
+    return {
+      ...fallback,
+      segments: fallback.segments.map((segment) =>
+        segment.key === "recommendation"
+          ? { ...segment, text: recommendation, source: this.getRecommendationSource(recommendation) }
+          : segment,
+      ),
+      text: fallback.segments
+        .map((segment) =>
+          `${segment.label}: ${
+            segment.key === "recommendation" ? recommendation : segment.text
+          }`,
+        )
+        .join("\n"),
+    };
+  }
+
+  private buildLegacyArtifact(
+    baseArtifact: SummaryArtifact,
+    summaryText: string | null,
+    handoffText: string | null,
+  ): SummaryArtifact {
+    const recommendation = extractLegacyRecommendation(handoffText) ?? AWAITING_RECOMMENDATION;
+    const fallbackSbar = buildFallbackSbar(
+      {
+        sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
+        guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
+        promptContext: {
+          complaint: baseArtifact.sourceFacts.chiefComplaint,
+          mode: baseArtifact.sourceFacts.mode,
+          priority: baseArtifact.sourceFacts.priority,
+          patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
+          vitals: baseArtifact.sourceFacts.vitals.map((item) => ({ label: item.label, value: item.value })),
+          answeredResponses: baseArtifact.sourceFacts.answeredResponses.map((item) => ({
+            label: item.label,
+            section: item.section,
+            value: item.value,
+          })),
+          urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
+          missingCriticalData: baseArtifact.guardrails.missingCriticalData.map((item) => item.label),
+          warnings: baseArtifact.guardrails.warnings.map((item) => item.label),
+          clinicianRecommendation: recommendation,
+        },
+      },
+      recommendation,
+    );
+
+    return {
+      ...baseArtifact,
+      clinicalSynthesis: {
+        keyFindings: {
+          items: summaryText
+            ? [{ text: summaryText, source: "template_fallback" }]
+            : [],
+          state: "fallback",
+        },
+        urgencyRationale: {
+          items: baseArtifact.sourceFacts.urgencySupportFacts.map((text) => ({
+            text,
+            source: "deterministic",
+          })),
+          state: "fallback",
+        },
+        conciseNarrative: {
+          text: summaryText ?? "Summary text is not available for this session.",
+          source: "template_fallback",
+        },
+      },
+      communication: {
+        sbar: handoffText
+          ? {
+              label: "SBAR",
+              state: "fallback",
+              segments: parseLegacyHandoffSegments(handoffText),
+              text: handoffText,
+            }
+          : fallbackSbar,
+        messageDraft: buildFallbackMessageDraft(
+          {
+            sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
+            guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
+            promptContext: {
+              complaint: baseArtifact.sourceFacts.chiefComplaint,
+              mode: baseArtifact.sourceFacts.mode,
+              priority: baseArtifact.sourceFacts.priority,
+              patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
+              vitals: [],
+              answeredResponses: [],
+              urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
+              missingCriticalData: [],
+              warnings: [],
+              clinicianRecommendation: recommendation,
+            },
+          },
+          recommendation,
+        ),
+        chartNoteDraft: buildFallbackChartNote(
+          {
+            sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
+            guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
+            promptContext: {
+              complaint: baseArtifact.sourceFacts.chiefComplaint,
+              mode: baseArtifact.sourceFacts.mode,
+              priority: baseArtifact.sourceFacts.priority,
+              patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
+              vitals: [],
+              answeredResponses: [],
+              urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
+              missingCriticalData: [],
+              warnings: [],
+              clinicianRecommendation: recommendation,
+            },
+          },
+          recommendation,
+        ),
+      },
+      provenance: {
+        ...baseArtifact.provenance,
+        provider: "template-fallback",
+        model: "legacy-summary",
+        fallbackUsed: true,
+        fallbackReason: "legacy_migration",
+        artifactStates: {
+          clinicalSynthesis: createArtifactState("fallback", "template_fallback", "legacy_migration"),
+          sbar: createArtifactState("fallback", "template_fallback", "legacy_migration"),
+          messageDraft: createArtifactState("fallback", "template_fallback", "legacy_migration"),
+          chartNoteDraft: createArtifactState("fallback", "template_fallback", "legacy_migration"),
+        },
+      },
+    };
+  }
+
+  private buildOutput(
+    sessionId: string,
+    state: SummaryOutput["state"],
+    artifact: SummaryArtifact,
+    recommendation: string | null,
+  ): SummaryOutput {
+    const hydratedArtifact = applyRecommendationOverlay(
+      artifact,
+      recommendation ?? AWAITING_RECOMMENDATION,
+      this.getRecommendationSource(recommendation ?? AWAITING_RECOMMENDATION),
+    );
+
+    return {
+      sessionId,
+      state,
+      sourceFacts: hydratedArtifact.sourceFacts,
+      guardrails: hydratedArtifact.guardrails,
+      clinicalSynthesis: hydratedArtifact.clinicalSynthesis,
+      communication: hydratedArtifact.communication,
+      clinicianAuthored: {
+        recommendation,
+        status: recommendation ? "provided" : "awaiting_clinician_recommendation",
+        updatedAt: hydratedArtifact.provenance.updatedAt,
+      },
+      provenance: hydratedArtifact.provenance,
+      legacy: {
+        summaryText: buildLegacySummaryText(hydratedArtifact),
+        handoffText: buildLegacyHandoffText(hydratedArtifact),
+      },
+    };
+  }
+
+  private async getSessionRecord(sessionId: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      include: {
+        patient: true,
+        complaintCategory: true,
+      },
+    });
+    if (!session) {
+      throw new NotFoundError("Session", sessionId);
+    }
+    return session;
+  }
+
+  private getRecommendationSource(recommendation: string): SummaryContentSource {
+    return recommendation === AWAITING_RECOMMENDATION ? "template_fallback" : "clinician_authored";
+  }
 }
 
-function formatHandoffText(handoff: {
-  situation: string;
-  background: string;
-  assessment: string;
-  recommendation: string;
-}): string {
-  return [
-    `S: ${handoff.situation}`,
-    `B: ${handoff.background}`,
-    `A: ${handoff.assessment}`,
-    `R: ${handoff.recommendation}`,
-  ].join("\n");
+function normalizeRecommendation(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
 
-/** AC13 — Extract LLM provider metadata from handoff result when available. */
-function extractProviderMetadata(handoff: unknown): ProviderMetadata {
-  const h = handoff as Record<string, unknown>;
+function isNonEmptyString(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function parseLegacyHandoffSegments(handoffText: string): SummaryCommunicationSegment[] {
+  return handoffText.split("\n").flatMap((line) => {
+    const match = line.match(/^([A-Za-z]+):\s*(.+)$/);
+    if (!match) return [];
+    return [
+      {
+        key: match[1]!.toLowerCase(),
+        label: match[1]!,
+        text: match[2]!,
+        source: "template_fallback" as const,
+      },
+    ];
+  });
+}
+
+function extractLegacyRecommendation(handoffText: string | null): string | null {
+  if (!handoffText) return null;
+  const match = handoffText.match(/(?:^|\n)R(?:ecommendation)?[:]\s*(.+)$/im);
+  return match?.[1]?.trim() ?? null;
+}
+
+function applyRecommendationOverlay(
+  artifact: SummaryArtifact,
+  recommendation: string,
+  source: SummaryContentSource,
+): SummaryArtifact {
+  if (!artifact.communication) {
+    return artifact;
+  }
+
   return {
-    provider: typeof h._provider === "string" ? h._provider : "template-fallback",
-    model: typeof h._model === "string" ? h._model : "template-fallback",
-    tokens: typeof h._tokens === "number" ? h._tokens : 0,
-    promptTokens: typeof h._promptTokens === "number" ? h._promptTokens : 0,
-    completionTokens: typeof h._completionTokens === "number" ? h._completionTokens : 0,
-    promptId: typeof h._promptId === "string" ? h._promptId : "template-fallback",
-    promptVersion: typeof h._promptVersion === "number" ? h._promptVersion : 1,
-    latencyMs: typeof h._latencyMs === "number" ? h._latencyMs : 0,
-    fallbackUsed: typeof h._fallbackUsed === "boolean" ? h._fallbackUsed : true,
-    fallbackReason:
-      typeof h._fallbackReason === "string" || h._fallbackReason === null
-        ? (h._fallbackReason as string | null)
-        : "provider_error",
-    providerState: typeof h._providerState === "string" ? h._providerState : "unavailable",
-    generatedAt: typeof h._generatedAt === "string" ? h._generatedAt : new Date().toISOString(),
+    ...artifact,
+    communication: {
+      sbar: overlayDraftRecommendation(artifact.communication.sbar, recommendation, source),
+      messageDraft: artifact.communication.messageDraft
+        ? overlayDraftRecommendation(artifact.communication.messageDraft, recommendation, source)
+        : null,
+      chartNoteDraft: artifact.communication.chartNoteDraft
+        ? overlayDraftRecommendation(artifact.communication.chartNoteDraft, recommendation, source)
+        : null,
+    },
+  };
+}
+
+function overlayDraftRecommendation(
+  draft: SummaryCommunicationDraft,
+  recommendation: string,
+  source: SummaryContentSource,
+): SummaryCommunicationDraft {
+  const segments = draft.segments.map((segment) =>
+    segment.key === "recommendation" ? { ...segment, text: recommendation, source } : segment,
+  );
+  return {
+    ...draft,
+    segments,
+    text: segments.map((segment) => `${segment.label}: ${segment.text}`).join(draft.label === "SBAR" ? "\n" : draft.label === "Chart note" ? "\n" : " "),
   };
 }

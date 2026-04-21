@@ -43,9 +43,45 @@ const checklistSchema = z.object({
 });
 
 const summarySchema = z.object({
-  summary: z.string(),
-  keyFindings: z.array(z.string()),
-  urgencyLevel: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  summary: z.string().optional(),
+  keyFindings: z.array(z.string()).optional(),
+  urgencyLevel: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
+  clinicalSynthesis: z
+    .object({
+      keyFindings: z.array(z.string()).optional(),
+      urgencyRationale: z.array(z.string()).optional(),
+      conciseNarrative: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
+  communication: z
+    .object({
+      sbar: z
+        .object({
+          situation: z.string().optional(),
+          background: z.string().optional(),
+          assessment: z.string().optional(),
+        })
+        .nullable()
+        .optional(),
+      messageDraft: z
+        .object({
+          opening: z.string().optional(),
+          clinicalUpdate: z.string().optional(),
+        })
+        .nullable()
+        .optional(),
+      chartNoteDraft: z
+        .object({
+          subjective: z.string().optional(),
+          objective: z.string().optional(),
+          assessment: z.string().optional(),
+        })
+        .nullable()
+        .optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 const handoffSchema = z.object({

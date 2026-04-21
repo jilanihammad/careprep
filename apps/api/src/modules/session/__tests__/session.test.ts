@@ -36,6 +36,8 @@ function makeSession(overrides: Partial<Session> = {}): Session {
     checklistJson: null,
     responsesJson: null,
     readinessJson: null,
+    synthesisJson: null,
+    clinicianRecommendation: null,
     summaryText: null,
     handoffText: null,
     promptVersion: null,

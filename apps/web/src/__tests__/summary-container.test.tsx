@@ -1,0 +1,146 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SummaryOutput } from "@careprep/shared";
+
+const generateMutate = vi.fn();
+const generateReset = vi.fn();
+const updateMutateAsync = vi.fn();
+
+vi.mock("@/hooks/use-autosave", () => ({
+  useAutosave: vi.fn(),
+}));
+
+vi.mock("@/features/summary/hooks/useSummary", () => ({
+  useSummary: vi.fn(),
+  useGenerateSummary: vi.fn(),
+  useUpdateNurseRecommendation: vi.fn(),
+}));
+
+import { SummaryContainer } from "@/features/summary/containers/SummaryContainer";
+import {
+  useGenerateSummary,
+  useSummary,
+  useUpdateNurseRecommendation,
+} from "@/features/summary/hooks/useSummary";
+
+function buildSummary(): SummaryOutput {
+  return {
+    sessionId: "sess-001",
+    state: "NO_ARTIFACT",
+    sourceFacts: {
+      patientName: "Alice Johnson",
+      patientRoom: "101A",
+      patientMrn: "MRN-001",
+      chiefComplaint: "Shortness of breath after therapy",
+      mode: "RAPID",
+      priority: "URGENT",
+      vitals: [],
+      answeredResponses: [],
+      urgencySupportFacts: [],
+    },
+    guardrails: {
+      status: "READY",
+      missingCriticalData: [],
+      warnings: [],
+      emergency: { active: false, protocol: null },
+    },
+    clinicalSynthesis: null,
+    communication: null,
+    clinicianAuthored: {
+      recommendation: "Persisted provider callback request.",
+      status: "provided",
+      updatedAt: "2026-04-21T18:00:00.000Z",
+    },
+    provenance: {
+      version: 0,
+      generatedAt: null,
+      updatedAt: "2026-04-21T18:00:00.000Z",
+      provider: null,
+      model: null,
+      promptId: null,
+      promptVersion: null,
+      providerState: null,
+      latencyMs: null,
+      cacheHit: false,
+      fallbackUsed: false,
+      fallbackReason: null,
+      artifactStates: {
+        clinicalSynthesis: { state: "omitted", source: "deterministic", fallbackUsed: false, fallbackReason: null },
+        sbar: { state: "omitted", source: "deterministic", fallbackUsed: false, fallbackReason: null },
+        messageDraft: { state: "omitted", source: "deterministic", fallbackUsed: false, fallbackReason: null },
+        chartNoteDraft: { state: "omitted", source: "deterministic", fallbackUsed: false, fallbackReason: null },
+      },
+    },
+    legacy: {
+      summaryText: null,
+      handoffText: null,
+    },
+  };
+}
+
+describe("SummaryContainer", () => {
+  beforeEach(() => {
+    generateMutate.mockReset();
+    generateReset.mockReset();
+    updateMutateAsync.mockReset();
+
+    vi.mocked(useSummary).mockReturnValue({
+      data: buildSummary(),
+      isLoading: false,
+      error: null,
+    } as ReturnType<typeof useSummary>);
+    vi.mocked(useGenerateSummary).mockReturnValue({
+      mutate: generateMutate,
+      isPending: false,
+      isError: false,
+      reset: generateReset,
+    } as unknown as ReturnType<typeof useGenerateSummary>);
+    vi.mocked(useUpdateNurseRecommendation).mockReturnValue({
+      mutateAsync: updateMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateNurseRecommendation>);
+  });
+
+  it("preserves the saved clinician recommendation during no-artifact auto-generation", async () => {
+    render(<SummaryContainer sessionId="sess-001" />);
+
+    await waitFor(() => {
+      expect(generateMutate).toHaveBeenCalledWith({
+        sessionId: "sess-001",
+        nurseRecommendation: "Persisted provider callback request.",
+      });
+    });
+  });
+
+  it("prefers a newer unsaved recommendation when retrying synthesis", async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(useGenerateSummary).mockReturnValue({
+      mutate: generateMutate,
+      isPending: false,
+      isError: true,
+      reset: generateReset,
+    } as unknown as ReturnType<typeof useGenerateSummary>);
+
+    render(<SummaryContainer sessionId="sess-001" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Retry synthesis" })).toBeInTheDocument();
+    });
+
+    const recommendationField = screen.getByLabelText("Clinician-authored recommendation");
+    await user.clear(recommendationField);
+    await user.type(recommendationField, " Request urgent provider callback after CXR review. ");
+    await user.click(screen.getByRole("button", { name: "Retry synthesis" }));
+
+    await waitFor(() => {
+      expect(generateMutate).toHaveBeenLastCalledWith({
+        sessionId: "sess-001",
+        nurseRecommendation: "Request urgent provider callback after CXR review.",
+      });
+    });
+
+    expect(generateReset).toHaveBeenCalledTimes(1);
+  });
+});

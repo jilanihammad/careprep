@@ -6,6 +6,7 @@ import type {
   ClassificationResult,
   ChecklistAugmentationInput,
   ChecklistResult,
+  SummaryInput,
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
@@ -24,7 +25,7 @@ export interface ILLMAdapter {
   ): Promise<LLMAdapterResponse<ChecklistResult>>;
 
   generateSummary(
-    notes: string,
+    input: SummaryInput | string,
     options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>>;
 

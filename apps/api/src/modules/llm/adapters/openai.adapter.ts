@@ -13,6 +13,7 @@ import type {
   ClassificationResult,
   ChecklistAugmentationInput,
   ChecklistResult,
+  SummaryInput,
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
@@ -23,6 +24,7 @@ export interface OpenAIAdapterConfig {
   baseUrl: string;
   models: {
     checklist: string;
+    summary?: string;
     handoff: string;
   };
 }
@@ -77,14 +79,23 @@ export class OpenAIAdapter implements ILLMAdapter {
   }
 
   async generateSummary(
-    _notes: string,
-    _options?: LLMCallOptions,
+    input: SummaryInput | string,
+    options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>> {
-    throw new LLMProviderError(
-      "unsupported_capability",
-      "Freeform summary generation is intentionally disabled for the OpenAI launch path.",
-      this.name,
-    );
+    const prompt = getActivePrompt("generate-summary");
+    const normalizedInput = normalizeSummaryInput(input);
+    return this.createStructuredCompletion<SummaryResult>({
+      promptId: prompt.id,
+      promptVersion: prompt.version,
+      model: this.config.models.summary ?? this.config.models.handoff,
+      systemPrompt: prompt.systemPrompt,
+      userPrompt: renderPrompt(prompt, {
+        summaryInput: JSON.stringify(normalizedInput, null, 2),
+      }),
+      temperature: options?.temperature ?? prompt.temperature,
+      maxTokens: options?.maxTokens ?? prompt.maxTokens,
+      timeoutMs: options?.timeoutMs,
+    });
   }
 
   async generateHandoff(
@@ -207,4 +218,24 @@ export class OpenAIAdapter implements ILLMAdapter {
       clearTimeout(timer);
     }
   }
+}
+
+function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
+  if (typeof input !== "string") return input;
+  return {
+    complaint: input,
+    mode: "RAPID",
+    priority: "ROUTINE",
+    patient: {
+      ageBand: null,
+      codeStatus: null,
+      allergiesSummary: null,
+    },
+    vitals: [],
+    answeredResponses: [],
+    urgencySupportFacts: [],
+    missingCriticalData: [],
+    warnings: [],
+    clinicianRecommendation: null,
+  };
 }

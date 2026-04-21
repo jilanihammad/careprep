@@ -166,6 +166,8 @@ model Session {
   checklistJson       Json?
   responsesJson       Json?
   readinessJson       Json?
+  synthesisJson       Json?
+  clinicianRecommendation String?
   summaryText         String?
   handoffText         String?
   promptVersion       String?

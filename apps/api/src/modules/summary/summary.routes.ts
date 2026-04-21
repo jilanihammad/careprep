@@ -2,6 +2,7 @@
  * Summary routes.
  *   POST /sessions/:id/generate-summary — trigger summary + handoff generation
  *   GET  /sessions/:id/summary          — get current summary
+ *   PUT  /sessions/:id/summary/recommendation — update clinician recommendation
  *   GET  /sessions/:id/handoff          — get SBAR handoff
  */
 
@@ -30,6 +31,10 @@ export function buildSummaryRoutes(
 
     app.get("/sessions/:id/summary", { preHandler: nurseAndAbove }, (req, reply) =>
       controller.getSummary(req, reply),
+    );
+
+    app.put("/sessions/:id/summary/recommendation", { preHandler: nurseAndAbove }, (req, reply) =>
+      controller.updateRecommendation(req, reply),
     );
 
     app.get("/sessions/:id/handoff", { preHandler: nurseAndAbove }, (req, reply) =>

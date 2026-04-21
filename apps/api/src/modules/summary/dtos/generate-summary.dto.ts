@@ -9,3 +9,9 @@ export const generateSummarySchema = z.object({
 });
 
 export type GenerateSummaryDto = z.infer<typeof generateSummarySchema>;
+
+export const updateRecommendationSchema = z.object({
+  nurseRecommendation: z.string().max(500),
+});
+
+export type UpdateRecommendationDto = z.infer<typeof updateRecommendationSchema>;

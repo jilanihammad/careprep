@@ -18,6 +18,7 @@ export {
   readinessSchema,
   organizationSettingsSchema,
   providerMetadataSchema,
+  summaryArtifactSchema,
 } from "./schemas/index.js";
 export type {
   Checklist,
@@ -25,6 +26,7 @@ export type {
   Readiness,
   OrganizationSettings,
   ProviderMetadata,
+  SummaryArtifact,
 } from "./schemas/index.js";
 
 // Domain types
@@ -53,4 +55,25 @@ export type {
   SessionStatus,
   SessionStatusAlias,
 } from "./types/session.types.js";
-export type { SBARSection, SBARSummary, SummaryOutput } from "./types/summary.types.js";
+export type {
+  SummaryRouteState,
+  SummaryContentSource,
+  SummaryArtifactState,
+  SummaryFactItem,
+  SummarySourceFacts,
+  SummaryGuardrails,
+  SummaryListItem,
+  SummaryTextBlock,
+  SummaryListBlock,
+  SummaryClinicalSynthesis,
+  SummaryCommunicationSegment,
+  SummaryCommunicationDraft,
+  SummaryCommunication,
+  SummaryClinicianAuthored,
+  SummaryArtifactProvenance,
+  SummaryProvenance,
+  SummaryLegacyViews,
+  SBARSection,
+  SBARSummary,
+  SummaryOutput,
+} from "./types/summary.types.js";

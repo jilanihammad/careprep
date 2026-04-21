@@ -20,6 +20,7 @@ const adapterRegistry: Record<string, (config?: AdapterFactoryConfig) => ILLMAda
         baseUrl: process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
         models: {
           checklist: process.env.OPENAI_MODEL_CHECKLIST?.trim() || "gpt-4.1-mini",
+          summary: process.env.OPENAI_MODEL_SUMMARY?.trim() || "gpt-4.1-mini",
           handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
         },
       },

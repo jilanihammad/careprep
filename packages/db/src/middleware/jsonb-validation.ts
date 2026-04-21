@@ -6,6 +6,7 @@ import {
   readinessSchema,
   organizationSettingsSchema,
   providerMetadataSchema,
+  summaryArtifactSchema,
 } from "@careprep/shared";
 
 /**
@@ -17,6 +18,7 @@ const JSONB_FIELD_SCHEMAS: Record<string, Record<string, z.ZodTypeAny>> = {
     checklistJson: checklistSchema,
     responsesJson: responsesSchema,
     readinessJson: readinessSchema,
+    synthesisJson: summaryArtifactSchema,
     providerMetadata: providerMetadataSchema,
   },
   Organization: {

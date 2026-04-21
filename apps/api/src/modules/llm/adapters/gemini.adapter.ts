@@ -12,6 +12,7 @@ import type {
   ClassificationResult,
   ChecklistAugmentationInput,
   ChecklistResult,
+  SummaryInput,
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
@@ -34,7 +35,7 @@ export class GeminiAdapter implements ILLMAdapter {
   }
 
   async generateSummary(
-    _notes: string,
+    _input: SummaryInput | string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>> {
     throw new Error("Gemini adapter not configured. Set GEMINI_API_KEY.");

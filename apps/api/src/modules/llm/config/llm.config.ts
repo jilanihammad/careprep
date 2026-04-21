@@ -22,6 +22,7 @@ export interface LLMConfig {
     baseUrl: string;
     models: {
       checklist: string;
+      summary?: string;
       handoff: string;
     };
   };
@@ -76,7 +77,7 @@ export function loadLLMConfig(): LLMConfig {
         ? {
             classification: false,
             checklist: true,
-            summary: false,
+            summary: true,
             handoff: true,
           }
         : {
@@ -90,6 +91,7 @@ export function loadLLMConfig(): LLMConfig {
       baseUrl: process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
       models: {
         checklist: process.env.OPENAI_MODEL_CHECKLIST?.trim() || "gpt-4.1-mini",
+        summary: process.env.OPENAI_MODEL_SUMMARY?.trim() || "gpt-4.1-mini",
         handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
       },
     },

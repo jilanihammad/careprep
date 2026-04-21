@@ -11,6 +11,7 @@ import type {
   ClassificationResult,
   ChecklistAugmentationInput,
   ChecklistResult,
+  SummaryInput,
   SummaryResult,
   HandoffResult,
 } from "../types/llm.types.js";
@@ -86,19 +87,63 @@ export class MockAdapter implements ILLMAdapter {
   }
 
   async generateSummary(
-    notes: string,
+    input: SummaryInput | string,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<SummaryResult>> {
     const prompt = getActivePrompt("generate-summary");
+    const normalizedInput = normalizeSummaryInput(input);
     return {
       data: {
-        summary: `Pre-call assessment based on provided notes. ${notes.slice(0, 50)}...`,
+        summary: `Pre-call assessment based on provided notes. ${normalizedInput.complaint.slice(0, 50)}...`,
         keyFindings: [
-          "Patient reported symptoms documented",
-          "Vitals reviewed and noted",
-          "Care plan considerations identified",
+          `${normalizedInput.complaint} remains the primary reason for provider outreach.`,
+          normalizedInput.answeredResponses[0]
+            ? `${normalizedInput.answeredResponses[0].label}: ${normalizedInput.answeredResponses[0].value}`
+            : "Checklist findings were reviewed before the call.",
         ],
         urgencyLevel: "MEDIUM",
+        clinicalSynthesis: {
+          keyFindings: [
+            `${normalizedInput.complaint} remains the primary reason for provider outreach.`,
+            normalizedInput.answeredResponses[0]
+              ? `${normalizedInput.answeredResponses[0].label}: ${normalizedInput.answeredResponses[0].value}`
+              : "Checklist findings were reviewed before the call.",
+            normalizedInput.vitals[0]
+              ? `${normalizedInput.vitals[0].label}: ${normalizedInput.vitals[0].value}`
+              : "No discrete vitals were captured in the prompt context.",
+          ],
+          urgencyRationale:
+            normalizedInput.urgencySupportFacts.length > 0
+              ? normalizedInput.urgencySupportFacts.slice(0, 3)
+              : ["Current bedside findings support provider outreach."],
+          conciseNarrative: `Pre-call synthesis for ${normalizedInput.complaint.toLowerCase()}. The resident's current assessment and workflow guardrails were reviewed before provider communication.`,
+        },
+        communication: {
+          sbar: {
+            situation: `${normalizedInput.complaint} prompted the current call prep.`,
+            background:
+              normalizedInput.answeredResponses[0]?.value ??
+              "Recent assessment details were collected through the checklist.",
+            assessment:
+              normalizedInput.vitals[0]?.value ??
+              "Available assessment details suggest the provider should review the current change in condition.",
+          },
+          messageDraft: {
+            opening: `Requesting provider review for ${normalizedInput.complaint.toLowerCase()}.`,
+            clinicalUpdate:
+              normalizedInput.urgencySupportFacts[0] ??
+              "Current bedside findings were summarized from the checklist.",
+          },
+          chartNoteDraft: {
+            subjective: normalizedInput.complaint,
+            objective:
+              normalizedInput.vitals.map((item) => `${item.label}: ${item.value}`).join("; ") ||
+              "Objective findings were captured in the checklist.",
+            assessment:
+              normalizedInput.urgencySupportFacts[0] ??
+              "Provider communication is needed based on the current change in condition.",
+          },
+        },
       },
       model: "mock-v1",
       promptId: prompt.id,
@@ -156,4 +201,24 @@ export class MockAdapter implements ILLMAdapter {
     }
     return "OTHER";
   }
+}
+
+function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
+  if (typeof input !== "string") return input;
+  return {
+    complaint: input,
+    mode: "RAPID",
+    priority: "ROUTINE",
+    patient: {
+      ageBand: null,
+      codeStatus: null,
+      allergiesSummary: null,
+    },
+    vitals: [],
+    answeredResponses: [],
+    urgencySupportFacts: [],
+    missingCriticalData: [],
+    warnings: [],
+    clinicianRecommendation: null,
+  };
 }

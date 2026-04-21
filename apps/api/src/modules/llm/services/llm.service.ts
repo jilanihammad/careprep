@@ -5,6 +5,7 @@ import type {
   ClassificationResult,
   ChecklistAugmentationInput,
   ChecklistResult,
+  SummaryInput,
   SummaryResult,
   HandoffResult,
   ComplaintCategory,
@@ -168,10 +169,13 @@ export class LLMService {
     return result;
   }
 
-  async generateSummary(notes: string, facilityId?: string): Promise<LLMCallResult<SummaryResult>> {
+  async generateSummary(
+    input: SummaryInput | string,
+    facilityId?: string,
+  ): Promise<LLMCallResult<SummaryResult>> {
     this.assertCapabilityEnabled("summary");
     const prompt = getActivePrompt("generate-summary");
-    const cacheKey = this.cacheService.buildKey(`${prompt.id}-v${prompt.version}`, "summary", notes);
+    const cacheKey = this.cacheService.buildKey(`${prompt.id}-v${prompt.version}`, "summary", input);
     const cached = this.cacheService.get<SummaryResult>(cacheKey);
     if (cached) {
       return {
@@ -189,7 +193,7 @@ export class LLMService {
 
     const result = await this.executeWithFallback("summary", async (adapter, timeoutMs) => {
       const resp = await this.withTimeout(
-        adapter.generateSummary(notes, {
+        adapter.generateSummary(input, {
           maxTokens: this.config.tokenBudgets.summary,
           temperature: this.config.temperatures.summary,
           timeoutMs,
@@ -285,14 +289,13 @@ export class LLMService {
       if (this.fallbackService.isOpen(providerName)) continue;
 
       const elapsed = Date.now() - wallStart;
-      if (elapsed >= hardWallMs) break;
-
       const adapter = this.adapters.get(providerName);
       if (!adapter) continue;
 
+      const remainingBudgetMs = hardWallMs - elapsed;
       const timeoutMs = Math.min(
         timeouts[attemptIndex] ?? this.config.secondaryTimeoutMs,
-        hardWallMs - elapsed,
+        Math.max(1, remainingBudgetMs),
       );
       attemptIndex++;
       const callStart = Date.now();

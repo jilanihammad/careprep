@@ -136,6 +136,136 @@ export const providerMetadataSchema = z.object({
   provider: z.string(),
 });
 
+const summaryFactItemSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+  section: z.string(),
+  questionId: z.string().optional(),
+});
+
+const summaryContentSourceSchema = z.enum([
+  "deterministic",
+  "clinician_authored",
+  "ai_generated",
+  "template_fallback",
+]);
+
+const summaryArtifactStateSchema = z.enum(["generated", "fallback", "omitted"]);
+
+const summaryListItemSchema = z.object({
+  text: z.string(),
+  source: summaryContentSourceSchema,
+});
+
+const summaryTextBlockSchema = z.object({
+  text: z.string(),
+  source: summaryContentSourceSchema,
+});
+
+const summaryListBlockSchema = z.object({
+  items: z.array(summaryListItemSchema),
+  state: summaryArtifactStateSchema,
+});
+
+const summaryCommunicationSegmentSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  text: z.string(),
+  source: summaryContentSourceSchema,
+});
+
+const summaryCommunicationDraftSchema = z.object({
+  label: z.string(),
+  state: summaryArtifactStateSchema,
+  segments: z.array(summaryCommunicationSegmentSchema),
+  text: z.string(),
+});
+
+export const summaryArtifactSchema = z.object({
+  sourceFacts: z.object({
+    patientName: z.string().nullable(),
+    patientRoom: z.string().nullable(),
+    patientMrn: z.string().nullable(),
+    chiefComplaint: z.string(),
+    mode: z.enum(["RAPID", "FULL"]),
+    priority: z.enum(["ROUTINE", "URGENT", "STAT"]),
+    vitals: z.array(summaryFactItemSchema),
+    answeredResponses: z.array(summaryFactItemSchema),
+    urgencySupportFacts: z.array(z.string()),
+  }),
+  guardrails: z.object({
+    status: z.enum(["READY", "READY_WITH_WARNINGS", "BLOCKED", "OVERRIDE"]),
+    missingCriticalData: z.array(guardrailFindingSchema),
+    warnings: z.array(guardrailFindingSchema),
+    overrideInfo: z
+      .object({
+        userId: z.string(),
+        actorLabel: z.string(),
+        reason: z.string(),
+        timestamp: z.string(),
+      })
+      .optional(),
+    emergency: z.object({
+      active: z.boolean(),
+      protocol: z.string().nullable(),
+    }),
+  }),
+  clinicalSynthesis: z
+    .object({
+      keyFindings: summaryListBlockSchema,
+      urgencyRationale: summaryListBlockSchema,
+      conciseNarrative: summaryTextBlockSchema,
+    })
+    .nullable(),
+  communication: z
+    .object({
+      sbar: summaryCommunicationDraftSchema,
+      messageDraft: summaryCommunicationDraftSchema.nullable(),
+      chartNoteDraft: summaryCommunicationDraftSchema.nullable(),
+    })
+    .nullable(),
+  provenance: z.object({
+    version: z.number().int().nonnegative(),
+    generatedAt: z.string().nullable(),
+    updatedAt: z.string().nullable(),
+    provider: z.string().nullable(),
+    model: z.string().nullable(),
+    promptId: z.string().nullable(),
+    promptVersion: z.number().int().nullable(),
+    providerState: z.string().nullable(),
+    latencyMs: z.number().nonnegative().nullable(),
+    cacheHit: z.boolean(),
+    fallbackUsed: z.boolean(),
+    fallbackReason: z.string().nullable(),
+    artifactStates: z.object({
+      clinicalSynthesis: z.object({
+        state: summaryArtifactStateSchema,
+        source: summaryContentSourceSchema,
+        fallbackUsed: z.boolean(),
+        fallbackReason: z.string().nullable(),
+      }),
+      sbar: z.object({
+        state: summaryArtifactStateSchema,
+        source: summaryContentSourceSchema,
+        fallbackUsed: z.boolean(),
+        fallbackReason: z.string().nullable(),
+      }),
+      messageDraft: z.object({
+        state: summaryArtifactStateSchema,
+        source: summaryContentSourceSchema,
+        fallbackUsed: z.boolean(),
+        fallbackReason: z.string().nullable(),
+      }),
+      chartNoteDraft: z.object({
+        state: summaryArtifactStateSchema,
+        source: summaryContentSourceSchema,
+        fallbackUsed: z.boolean(),
+        fallbackReason: z.string().nullable(),
+      }),
+    }),
+  }),
+});
+
 // ---------------------
 // Type exports
 // ---------------------
@@ -145,3 +275,4 @@ export type Responses = z.infer<typeof responsesSchema>;
 export type Readiness = z.infer<typeof readinessSchema>;
 export type OrganizationSettings = z.infer<typeof organizationSettingsSchema>;
 export type ProviderMetadata = z.infer<typeof providerMetadataSchema>;
+export type SummaryArtifact = z.infer<typeof summaryArtifactSchema>;
