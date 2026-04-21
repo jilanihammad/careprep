@@ -1,5 +1,34 @@
 import type { SessionMode, SessionPriority, SessionStatus } from "@careprep/db";
 
+export type ChecklistQuestionSource =
+  | "required"
+  | "emergency"
+  | "optional_bank"
+  | "ai_suggested"
+  | "auto_populated";
+
+export interface ChecklistQuestionProvenance {
+  kind: ChecklistQuestionSource;
+  provider?: string;
+  generatedAt?: string;
+  suggestionReason?: string;
+}
+
+export interface ChecklistRuntimeMetadata {
+  aiSuggestionsPresent: boolean;
+  aiSuggestionCount: number;
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
+  provider: string | null;
+  model: string | null;
+  promptId: string | null;
+  promptVersion: number | null;
+  generatedAt: string | null;
+  latencyMs: number | null;
+  providerState: string | null;
+  cacheHit: boolean;
+}
+
 /** Core session output returned by queries. */
 export interface SessionOutput {
   id: string;
@@ -29,11 +58,15 @@ export interface ChecklistData {
   sections: ChecklistSection[];
   generatedAt: string;
   source: "llm" | "deterministic" | "merged";
+  runtime: ChecklistRuntimeMetadata;
 }
 
 export interface ChecklistSection {
   id: string;
   title: string;
+  description?: string;
+  provenanceKind?: ChecklistQuestionSource;
+  collapsedByDefault?: boolean;
   questions: ChecklistQuestion[];
 }
 
@@ -42,7 +75,8 @@ export interface ChecklistQuestion {
   text: string;
   type: string;
   required: boolean;
-  source: "required" | "llm" | "auto_populated" | "emergency";
+  source: ChecklistQuestionSource;
+  provenance: ChecklistQuestionProvenance;
   options?: string[];
   autoPopulatedValue?: unknown;
   autoPopulatedAt?: string;

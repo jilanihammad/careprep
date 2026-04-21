@@ -7,6 +7,7 @@ import { EmergencyCheckService } from "./services/emergency-check.service.js";
 import { StateMachineService } from "./services/state-machine.service.js";
 import { AutoPopulateService } from "./services/auto-populate.service.js";
 import { ChecklistMergerService } from "./services/checklist-merger.service.js";
+import { ChecklistAugmentationContextService } from "./services/checklist-augmentation-context.service.js";
 import { SessionController } from "./session.controller.js";
 import { buildSessionRoutes } from "./session.routes.js";
 import { globalEventBus } from "../../events/event-bus.js";
@@ -45,6 +46,7 @@ export function buildSessionModule(
     const emergencyCheck = new EmergencyCheckService();
     const merger = new ChecklistMergerService();
     const autoPopulate = new AutoPopulateService();
+    const augmentationContext = new ChecklistAugmentationContextService(prisma);
     const stateMachine = new StateMachineService();
     const readinessService = new ReadinessService(prisma, globalEventBus);
 
@@ -61,6 +63,7 @@ export function buildSessionModule(
       autoPopulate,
       questionBank ?? null,
       llmService ?? null,
+      augmentationContext,
     );
 
     // Session service (depends on interfaces)

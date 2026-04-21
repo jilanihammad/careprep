@@ -24,9 +24,10 @@ const classificationSchema = z.object({
 
 const questionSchema = z.object({
   text: z.string(),
-  type: z.enum(["FREE_TEXT", "YES_NO", "SCALE", "TIMESTAMP", "SELECT"]),
+  type: z.enum(["FREE_TEXT", "YES_NO", "NUMERIC", "MULTI_SELECT", "SELECT"]),
   required: z.boolean(),
   options: z.array(z.string()).optional(),
+  suggestionReason: z.string().optional(),
 });
 
 const checklistSchema = z.object({

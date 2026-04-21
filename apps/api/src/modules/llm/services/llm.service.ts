@@ -3,6 +3,7 @@ import type { ILLMAdapter } from "../interfaces/llm-adapter.interface.js";
 import type {
   LLMCallResult,
   ClassificationResult,
+  ChecklistAugmentationInput,
   ChecklistResult,
   SummaryResult,
   HandoffResult,
@@ -110,25 +111,31 @@ export class LLMService {
   }
 
   async generateChecklist(
-    chiefComplaint: string,
-    category: ComplaintCategory,
+    input: ChecklistAugmentationInput,
     facilityId?: string,
-    options?: { timeoutMs?: number },
+    options?: {
+      timeoutMs?: number;
+      cache?: boolean;
+      fallbackMode?: "deterministic" | "empty";
+    },
   ): Promise<LLMCallResult<ChecklistResult>> {
     const prompt = getActivePrompt("generate-checklist");
+    const shouldUseCache = options?.cache !== false;
     const cacheKey = this.cacheService.buildKey(
       `${prompt.id}-v${prompt.version}`,
-      category,
-      chiefComplaint,
+      input.category,
+      input,
     );
-    const cached = this.cacheService.get<ChecklistResult>(cacheKey);
-    if (cached) {
-      return {
-        latencyMs: 0,
-        disclaimer: DISCLAIMER,
-        cacheHit: true,
-        ...cached,
-      };
+    if (shouldUseCache) {
+      const cached = this.cacheService.get<ChecklistResult>(cacheKey);
+      if (cached) {
+        return {
+          latencyMs: 0,
+          disclaimer: DISCLAIMER,
+          cacheHit: true,
+          ...cached,
+        };
+      }
     }
 
     if (facilityId) {
@@ -140,7 +147,7 @@ export class LLMService {
       "checklist",
       async (adapter, timeoutMs) => {
         const resp = await this.withTimeout(
-          adapter.generateChecklist(chiefComplaint, category, {
+          adapter.generateChecklist(input, {
             maxTokens: this.config.tokenBudgets.checklist,
             temperature: this.config.temperatures.checklist,
             timeoutMs,
@@ -149,10 +156,12 @@ export class LLMService {
         );
         return resp;
       },
-      category,
+      input.category,
       options?.timeoutMs,
+      undefined,
+      options?.fallbackMode ?? "deterministic",
     );
-    if (!result.fallbackUsed) {
+    if (shouldUseCache && !result.fallbackUsed) {
       this.cacheService.set(cacheKey, this.toCacheEntry(result));
     }
     if (facilityId) this.rateLimiter.recordCall(facilityId, result.tokensUsed);
@@ -263,6 +272,7 @@ export class LLMService {
     fallbackCategory?: ComplaintCategory,
     overallTimeoutMs?: number,
     providerChain?: readonly string[],
+    checklistFallbackMode: "deterministic" | "empty" = "deterministic",
   ): Promise<LLMCallResult<T>> {
     const wallStart = Date.now();
     const hardWallMs = Math.min(this.config.hardWallMs, overallTimeoutMs ?? this.config.hardWallMs);
@@ -381,12 +391,21 @@ export class LLMService {
 
     // All providers failed — use deterministic fallback if available
     if (outputType === "checklist" && fallbackCategory) {
-      const deterministicData = getFallbackChecklist(fallbackCategory) as unknown as T;
+      const deterministicData =
+        checklistFallbackMode === "empty"
+          ? ({
+              complaintCategory: fallbackCategory,
+              sections: [],
+            } as unknown as T)
+          : (getFallbackChecklist(fallbackCategory) as unknown as T);
       return {
         data: deterministicData,
         provider: "deterministic",
-        model: "fallback-v1",
-        promptId: "deterministic-fallback",
+        model: checklistFallbackMode === "empty" ? "empty-fallback-v1" : "fallback-v1",
+        promptId:
+          checklistFallbackMode === "empty"
+            ? "checklist-empty-fallback"
+            : "deterministic-fallback",
         promptVersion: 1,
         generatedAt: new Date().toISOString(),
         latencyMs: Date.now() - wallStart,

@@ -4,18 +4,52 @@ import { z } from "zod";
 // Session JSONB schemas
 // ---------------------
 
+const checklistQuestionProvenanceSchema = z.object({
+  kind: z.enum(["required", "emergency", "optional_bank", "ai_suggested", "auto_populated"]),
+  provider: z.string().optional(),
+  generatedAt: z.string().optional(),
+  suggestionReason: z.string().optional(),
+});
+
+const checklistRuntimeSchema = z.object({
+  aiSuggestionsPresent: z.boolean(),
+  aiSuggestionCount: z.number().int().nonnegative(),
+  fallbackUsed: z.boolean(),
+  fallbackReason: z.string().nullable().optional(),
+  provider: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  promptId: z.string().nullable().optional(),
+  promptVersion: z.number().int().nullable().optional(),
+  generatedAt: z.string().nullable().optional(),
+  latencyMs: z.number().nonnegative().nullable().optional(),
+  providerState: z.string().nullable().optional(),
+  cacheHit: z.boolean().optional(),
+});
+
 export const checklistSchema = z.object({
   version: z.number().int().positive(),
+  source: z.enum(["llm", "deterministic", "merged"]).optional(),
+  generatedAt: z.string().optional(),
+  runtime: checklistRuntimeSchema.optional(),
   sections: z.array(
     z.object({
       id: z.string(),
       title: z.string(),
+      description: z.string().optional(),
+      provenanceKind: z
+        .enum(["required", "emergency", "optional_bank", "ai_suggested", "auto_populated"])
+        .optional(),
+      collapsedByDefault: z.boolean().optional(),
       questions: z.array(
         z.object({
           id: z.string(),
           text: z.string(),
           type: z.string(),
           required: z.boolean(),
+          source: z
+            .enum(["required", "emergency", "optional_bank", "ai_suggested", "auto_populated"])
+            .optional(),
+          provenance: checklistQuestionProvenanceSchema.optional(),
           answer: z.unknown().optional(),
         }),
       ),

@@ -38,11 +38,45 @@ export interface ClassificationResult {
   reasoning: string;
 }
 
+export interface ChecklistAugmentationInput {
+  chiefComplaint: string;
+  category: ComplaintCategory;
+  mode: "RAPID" | "FULL";
+  priority: "ROUTINE" | "URGENT" | "STAT";
+  patient: {
+    ageBand: string | null;
+    codeStatus: string | null;
+    allergiesSummary: string | null;
+  };
+  guardrails: {
+    status: "READY" | "READY_WITH_WARNINGS" | "BLOCKED" | "OVERRIDE";
+    blockers: Array<{ code: string; message: string }>;
+    warnings: Array<{ code: string; message: string }>;
+  };
+  recentSessions: Array<{
+    occurredAt: string;
+    complaint: string;
+    category: string;
+    priority: string;
+    status: string;
+  }>;
+}
+
+export type ChecklistQuestionType =
+  | "FREE_TEXT"
+  | "YES_NO"
+  | "NUMERIC"
+  | "MULTI_SELECT"
+  | "SELECT"
+  | "TIMESTAMP"
+  | "SCALE";
+
 export interface ChecklistQuestion {
   text: string;
-  type: "FREE_TEXT" | "YES_NO" | "SCALE" | "TIMESTAMP" | "SELECT";
+  type: ChecklistQuestionType;
   required: boolean;
   options?: string[];
+  suggestionReason?: string;
 }
 
 export interface ChecklistSection {

@@ -40,6 +40,13 @@ export function validateResponse(
       }
       return null;
 
+    case "SELECT":
+      if (typeof value !== "string") return "SELECT answer must be a string";
+      if (question.options && question.options.length > 0 && !question.options.includes(value)) {
+        return "SELECT answer must match one of the provided options";
+      }
+      return null;
+
     case "TIMESTAMP":
       if (typeof value !== "string") return "TIMESTAMP answer must be a string";
       if (Number.isNaN(Date.parse(value))) return "TIMESTAMP answer must be a valid date";

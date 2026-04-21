@@ -4,6 +4,7 @@
 
 import type {
   ClassificationResult,
+  ChecklistAugmentationInput,
   ChecklistResult,
   SummaryResult,
   HandoffResult,
@@ -18,8 +19,7 @@ export interface ILLMAdapter {
   ): Promise<LLMAdapterResponse<ClassificationResult>>;
 
   generateChecklist(
-    chiefComplaint: string,
-    category: string,
+    input: ChecklistAugmentationInput,
     options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>>;
 
@@ -38,6 +38,8 @@ export interface LLMCallOptions {
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  cache?: boolean;
+  fallbackMode?: "deterministic" | "empty";
 }
 
 export interface LLMAdapterResponse<T> {

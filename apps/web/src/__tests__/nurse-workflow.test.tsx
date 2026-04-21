@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { PatientCard } from "@/features/patient/components/PatientCard";
 import { PatientList } from "@/features/patient/components/PatientList";
+import { ChecklistSection } from "@/features/checklist/components/ChecklistSection";
 import { ChecklistQuestion } from "@/features/checklist/components/ChecklistQuestion";
 import { ReadinessStrip } from "@/features/checklist/components/ReadinessStrip";
 import { EmergencyBanner } from "@/features/checklist/components/EmergencyBanner";
@@ -130,6 +131,81 @@ describe("ChecklistQuestion", () => {
     );
 
     expect(screen.getByText("EHR")).toBeInTheDocument();
+  });
+});
+
+describe("ChecklistSection", () => {
+  it("renders suggested follow-up guidance without adding per-question badge clutter", () => {
+    render(
+      <ChecklistSection
+        id="ai-section"
+        title="Suggested follow-ups (2)"
+        description="Optional prompts generated from the current concern and recent local context."
+        questions={[
+          {
+            id: "q1",
+            text: "What changed from baseline?",
+            type: "text",
+            required: false,
+            value: "",
+            onChange: vi.fn(),
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Suggested follow-ups (2)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Optional prompts generated from the current concern and recent local context."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("What changed from baseline?")).toBeInTheDocument();
+  });
+
+  it("starts collapsed for overflowed suggested follow-ups until expanded", async () => {
+    const user = userEvent.setup();
+    render(
+      <ChecklistSection
+        id="ai-collapsed"
+        title="Suggested follow-ups (4)"
+        description="Optional prompts generated from the current concern and recent local context."
+        defaultOpen={false}
+        questions={[
+          {
+            id: "q2",
+            text: "Which shift first noticed the change?",
+            type: "text",
+            required: false,
+            value: "",
+            onChange: vi.fn(),
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText("Which shift first noticed the change?")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /suggested follow-ups \(4\)/i }));
+    expect(screen.getByText("Which shift first noticed the change?")).toBeInTheDocument();
+  });
+
+  it("does not show AI helper copy for deterministic sections", () => {
+    render(
+      <ChecklistSection
+        id="deterministic-section"
+        title="Required Assessment"
+        questions={[
+          {
+            id: "q3",
+            text: "Current vitals",
+            type: "text",
+            required: true,
+            value: "",
+            onChange: vi.fn(),
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText(/optional prompts generated/i)).not.toBeInTheDocument();
   });
 });
 

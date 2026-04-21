@@ -1,12 +1,19 @@
+import { createHash } from "node:crypto";
 import type { IChecklistEngine } from "../interfaces/checklist-engine.interface.js";
 import type {
   ChecklistGenerationInput,
   ChecklistGenerationResult,
 } from "../types/checklist.types.js";
-import type { ChecklistQuestion } from "../types/session.types.js";
+import type {
+  ChecklistQuestion,
+  ChecklistQuestionProvenance,
+  ChecklistRuntimeMetadata,
+} from "../types/session.types.js";
 import type { EmergencyCheckService } from "./emergency-check.service.js";
 import type { ChecklistMergerService } from "./checklist-merger.service.js";
 import type { AutoPopulateService } from "./auto-populate.service.js";
+import type { ChecklistAugmentationContextService } from "./checklist-augmentation-context.service.js";
+import type { ChecklistAugmentationInput, ChecklistQuestionType } from "../../llm/types/llm.types.js";
 
 const LLM_TIMEOUT_MS = 3_000;
 
@@ -17,7 +24,7 @@ const LLM_TIMEOUT_MS = 3_000;
  * 3. Call LLM to suggest questions (3s timeout, fallback to deterministic)
  * 4. Merge: required always included, dedup, order
  * 5. Auto-populate from EHR where possible
- * 6. STAT sessions: required only, skip LLM
+ * 6. STAT and emergency sessions: deterministic only, skip LLM augmentation
  */
 
 interface QuestionBankProvider {
@@ -37,10 +44,9 @@ interface QuestionBankProvider {
 
 interface LLMProvider {
   generateChecklist(
-    complaint: string,
-    category: string,
+    input: ChecklistAugmentationInput,
     facilityId?: string,
-    options?: { timeoutMs?: number },
+    options?: { timeoutMs?: number; cache?: boolean; fallbackMode?: "deterministic" | "empty" },
   ): Promise<{
     provider: string;
     model: string;
@@ -55,10 +61,17 @@ interface LLMProvider {
     fallbackUsed: boolean;
     fallbackReason: string | null;
     providerState: string;
+    cacheHit: boolean;
     data: {
       sections: Array<{
         title: string;
-        questions: Array<{ text: string; type: string; required: boolean; options?: string[] }>;
+        questions: Array<{
+          text: string;
+          type: ChecklistQuestionType;
+          required: boolean;
+          options?: string[];
+          suggestionReason?: string;
+        }>;
       }>;
     };
   }>;
@@ -71,6 +84,7 @@ export class ChecklistEngineService implements IChecklistEngine {
     private readonly autoPopulate: AutoPopulateService,
     private readonly questionBank: QuestionBankProvider | null,
     private readonly llmProvider: LLMProvider | null,
+    private readonly augmentationContext: ChecklistAugmentationContextService | null,
   ) {}
 
   async generate(input: ChecklistGenerationInput): Promise<ChecklistGenerationResult> {
@@ -92,12 +106,13 @@ export class ChecklistEngineService implements IChecklistEngine {
     const requiredQuestions = bankQuestions.filter((q) => q.required);
     const optionalBankQuestions = bankQuestions.filter((q) => !q.required);
 
-    // 3. STAT sessions get short-form (required only, skip LLM)
+    // 3. STAT sessions stay short-form deterministic-only at launch
     if (input.priority === "STAT") {
       const sections = this.merger.merge({
         emergencyQuestions,
         requiredQuestions,
-        llmQuestions: [],
+        optionalBankQuestions: [],
+        aiSuggestedQuestions: [],
         autoPopulatedQuestions: [],
       });
 
@@ -106,44 +121,63 @@ export class ChecklistEngineService implements IChecklistEngine {
         source: "deterministic",
         isEmergency: emergency.isEmergency,
         emergencyProtocol: emergency.protocol,
+        runtime: buildChecklistRuntime(),
       };
     }
 
-    // 4. Call LLM to suggest questions (3s timeout, fallback to deterministic)
-    let fallback = false;
-    const { questions: llmQuestions, runtime: llmRuntime } = await this.fetchLLMQuestions(
-      input.chiefComplaintText,
-      input.complaintCategory,
-      input.facilityId,
-    );
-    if (this.llmProvider && llmQuestions.length === 0) {
-      fallback = true;
+    // 4. Emergency-driven sessions stay deterministic-only at launch
+    if (emergency.isEmergency) {
+      const sections = this.merger.merge({
+        emergencyQuestions,
+        requiredQuestions,
+        optionalBankQuestions,
+        aiSuggestedQuestions: [],
+        autoPopulatedQuestions: [],
+      });
+
+      return {
+        sections,
+        source: "deterministic",
+        isEmergency: emergency.isEmergency,
+        emergencyProtocol: emergency.protocol,
+        runtime: buildChecklistRuntime(),
+      };
     }
 
-    // 5. Merge: required always included, dedup, order
-    const allLlmQuestions = [...optionalBankQuestions, ...llmQuestions];
+    // 5. Call LLM to suggest questions (3s timeout, fallback to deterministic)
+    const augmentationInput = await this.buildAugmentationInput(input);
+    const { questions: aiSuggestedQuestions, runtime } = await this.fetchLLMQuestions(
+      augmentationInput,
+      input.facilityId,
+    );
+
+    // 6. Merge: required always included, dedup, order
     const sections = this.merger.merge({
       emergencyQuestions,
       requiredQuestions,
-      llmQuestions: allLlmQuestions,
+      optionalBankQuestions,
+      aiSuggestedQuestions,
       autoPopulatedQuestions: [],
     });
 
-    // 6. Auto-populate from EHR (currently no EHR data wired)
+    // 7. Auto-populate from EHR (currently no EHR data wired)
     const finalSections = sections.map((section) => ({
       ...section,
       questions: this.autoPopulate.populate(section.questions, null),
     }));
 
-    const source = llmQuestions.length > 0 ? "merged" : "deterministic";
+    const source = aiSuggestedQuestions.length > 0 ? "merged" : "deterministic";
 
     return {
       sections: finalSections,
       source,
       isEmergency: emergency.isEmergency,
       emergencyProtocol: emergency.protocol,
-      fallback,
-      llmRuntime,
+      runtime: {
+        ...runtime,
+        aiSuggestionsPresent: aiSuggestedQuestions.length > 0,
+        aiSuggestionCount: aiSuggestedQuestions.length,
+      },
     };
   }
 
@@ -153,7 +187,8 @@ export class ChecklistEngineService implements IChecklistEngine {
       text: instruction,
       type: "YES_NO",
       required: true,
-      source: "emergency" as const,
+      source: "emergency",
+      provenance: { kind: "emergency" },
     }));
   }
 
@@ -175,7 +210,8 @@ export class ChecklistEngineService implements IChecklistEngine {
         text: q.questionText,
         type: q.answerType,
         required: q.isRequired,
-        source: (q.isRequired ? "required" : "llm") as "required" | "llm",
+        source: q.isRequired ? "required" : "optional_bank",
+        provenance: { kind: q.isRequired ? "required" : "optional_bank" },
         options: q.options,
       }));
     } catch {
@@ -184,68 +220,173 @@ export class ChecklistEngineService implements IChecklistEngine {
   }
 
   private async fetchLLMQuestions(
-    complaint: string,
-    category: string,
+    augmentationInput: ChecklistAugmentationInput,
     facilityId: string,
   ): Promise<{
     questions: ChecklistQuestion[];
-    runtime?: {
-      provider: string;
-      model: string;
-      promptId: string;
-      promptVersion: number;
-      generatedAt: string;
-      latencyMs: number;
-      promptTokens: number;
-      completionTokens: number;
-      totalTokens: number;
-      tokensUsed: number;
-      fallbackUsed: boolean;
-      fallbackReason: string | null;
-      providerState: string;
-    };
+    runtime: ChecklistRuntimeMetadata;
   }> {
-    if (!this.llmProvider) return { questions: [] };
+    if (!this.llmProvider) return { questions: [], runtime: buildChecklistRuntime() };
 
     try {
-      const result = await this.llmProvider.generateChecklist(complaint, category, facilityId, {
+      const result = await this.llmProvider.generateChecklist(augmentationInput, facilityId, {
         timeoutMs: LLM_TIMEOUT_MS,
+        cache: false,
+        fallbackMode: "empty",
       });
 
-      let questionIndex = 0;
       const questions: ChecklistQuestion[] = [];
+      const generatedAt = result.generatedAt;
       for (const section of result.data.sections) {
         for (const q of section.questions) {
-          questions.push({
-            id: `llm-${questionIndex++}`,
-            text: q.text,
-            type: q.type,
-            required: false, // LLM cannot make questions required
-            source: "llm" as const,
-            options: q.options,
-          });
+          const normalized = normalizeAiQuestion(q.type, q.options);
+          if (!normalized) continue;
+          questions.push(
+            this.buildAiQuestion({
+              text: q.text,
+              type: normalized.type,
+              options: normalized.options,
+              provider: result.provider,
+              generatedAt,
+              suggestionReason: q.suggestionReason,
+            }),
+          );
         }
       }
       return {
         questions,
-        runtime: {
-          provider: result.provider,
-          model: result.model,
-          promptId: result.promptId,
-          promptVersion: result.promptVersion,
-          generatedAt: result.generatedAt,
-          latencyMs: result.latencyMs,
-          promptTokens: result.promptTokens,
-          completionTokens: result.completionTokens,
-          totalTokens: result.totalTokens,
-          tokensUsed: result.tokensUsed,
-          fallbackUsed: result.fallbackUsed,
-          fallbackReason: result.fallbackReason,
-          providerState: result.providerState,
-        },
+        runtime: buildChecklistRuntime(result),
       };
     } catch {
-      return { questions: [] }; // Fallback to deterministic on error
+      return {
+        questions: [],
+        runtime: buildChecklistRuntime({
+          fallbackUsed: true,
+          fallbackReason: "provider_error",
+          providerState: "unavailable",
+        }),
+      };
     }
   }
+
+  private async buildAugmentationInput(
+    input: ChecklistGenerationInput,
+  ): Promise<ChecklistAugmentationInput> {
+    if (!this.augmentationContext) {
+      return buildFallbackAugmentationInput(input);
+    }
+
+    try {
+      return await this.augmentationContext.build(input);
+    } catch {
+      return buildFallbackAugmentationInput(input);
+    }
+  }
+
+  private buildAiQuestion(input: {
+    text: string;
+    type: string;
+    options?: string[];
+    provider: string;
+    generatedAt: string;
+    suggestionReason?: string;
+  }): ChecklistQuestion {
+    const normalizedText = normalizeText(input.text);
+    const idSeed = `${normalizedText}:${input.type}:${(input.options ?? []).join("|")}`;
+    const provenance: ChecklistQuestionProvenance = {
+      kind: "ai_suggested",
+      provider: input.provider,
+      generatedAt: input.generatedAt,
+      suggestionReason: input.suggestionReason,
+    };
+
+    return {
+      id: `ai-${createHash("sha1").update(idSeed).digest("hex").slice(0, 10)}`,
+      text: input.text.trim(),
+      type: input.type,
+      required: false,
+      source: "ai_suggested",
+      provenance,
+      options: input.options,
+    };
+  }
+}
+
+function buildChecklistRuntime(
+  runtime?: Partial<
+    ChecklistRuntimeMetadata & {
+      aiSuggestionsPresent: boolean;
+      aiSuggestionCount: number;
+    }
+  >,
+): ChecklistRuntimeMetadata {
+  return {
+    aiSuggestionsPresent: runtime?.aiSuggestionsPresent ?? false,
+    aiSuggestionCount: runtime?.aiSuggestionCount ?? 0,
+    fallbackUsed: runtime?.fallbackUsed ?? false,
+    fallbackReason: runtime?.fallbackReason ?? null,
+    provider: runtime?.provider ?? null,
+    model: runtime?.model ?? null,
+    promptId: runtime?.promptId ?? null,
+    promptVersion: runtime?.promptVersion ?? null,
+    generatedAt: runtime?.generatedAt ?? null,
+    latencyMs: runtime?.latencyMs ?? null,
+    providerState: runtime?.providerState ?? null,
+    cacheHit: runtime?.cacheHit ?? false,
+  };
+}
+
+function buildFallbackAugmentationInput(
+  input: ChecklistGenerationInput,
+): ChecklistAugmentationInput {
+  return {
+    chiefComplaint: input.chiefComplaintText,
+    category: (input.complaintCategory === "GENERIC" ? "OTHER" : input.complaintCategory) as ChecklistAugmentationInput["category"],
+    mode: input.mode as ChecklistAugmentationInput["mode"],
+    priority: input.priority as ChecklistAugmentationInput["priority"],
+    patient: {
+      ageBand: null,
+      codeStatus: null,
+      allergiesSummary: null,
+    },
+    guardrails: {
+      status: "READY",
+      blockers: [],
+      warnings: [],
+    },
+    recentSessions: [],
+  };
+}
+
+function normalizeAiQuestion(
+  type: ChecklistQuestionType,
+  options?: string[],
+): { type: string; options?: string[] } | null {
+  if (type === "SCALE") {
+    return { type: "NUMERIC" };
+  }
+
+  if (type === "TIMESTAMP") {
+    return { type: "FREE_TEXT" };
+  }
+
+  if (type === "SELECT") {
+    if (!options || options.length === 0) return null;
+    return { type, options };
+  }
+
+  if (type === "MULTI_SELECT") {
+    if (!options || options.length === 0) return null;
+    return { type, options };
+  }
+
+  if (type === "FREE_TEXT" || type === "YES_NO" || type === "NUMERIC") {
+    return { type, options };
+  }
+
+  return null;
+}
+
+function normalizeText(text: string): string {
+  return text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ");
 }

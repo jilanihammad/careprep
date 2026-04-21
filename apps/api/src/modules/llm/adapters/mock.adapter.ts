@@ -9,6 +9,7 @@ import type {
 } from "../interfaces/llm-adapter.interface.js";
 import type {
   ClassificationResult,
+  ChecklistAugmentationInput,
   ChecklistResult,
   SummaryResult,
   HandoffResult,
@@ -40,28 +41,37 @@ export class MockAdapter implements ILLMAdapter {
   }
 
   async generateChecklist(
-    _chiefComplaint: string,
-    category: string,
+    input: ChecklistAugmentationInput,
     _options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>> {
     const prompt = getActivePrompt("generate-checklist");
+    const historyPrompt =
+      input.recentSessions.length > 0 ? "Has this happened before?" : "Any recent changes in condition?";
     return {
       data: {
-        complaintCategory: category as ChecklistResult["complaintCategory"],
+        complaintCategory: input.category,
         sections: [
           {
-            title: "Assessment",
+            title: "Suggested follow-ups",
             questions: [
-              { text: "When did symptoms begin?", type: "TIMESTAMP", required: true },
-              { text: "Rate severity 1-10", type: "SCALE", required: true },
-              { text: "Describe current symptoms", type: "FREE_TEXT", required: true },
-            ],
-          },
-          {
-            title: "History",
-            questions: [
-              { text: "Any recent changes in condition?", type: "YES_NO", required: true },
-              { text: "Relevant medical history", type: "FREE_TEXT", required: false },
+              {
+                text: "Describe what changed from the resident's usual baseline.",
+                type: "FREE_TEXT",
+                required: false,
+                suggestionReason: "Helps the provider understand why the call is happening now.",
+              },
+              {
+                text: historyPrompt,
+                type: "YES_NO",
+                required: false,
+                suggestionReason: "Connects the current concern to recent session history.",
+              },
+              {
+                text: "What is the nurse most concerned about right now?",
+                type: "FREE_TEXT",
+                required: false,
+                suggestionReason: "Captures the bedside concern in plain language.",
+              },
             ],
           },
         ],

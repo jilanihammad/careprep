@@ -10,7 +10,7 @@ import {
   hasFallbackChecklist,
 } from "../fallback-checklists/index.js";
 import { COMPLAINT_CATEGORIES, DISCLAIMER } from "../types/llm.types.js";
-import type { ComplaintCategory } from "../types/llm.types.js";
+import type { ChecklistAugmentationInput, ComplaintCategory } from "../types/llm.types.js";
 import { loadLLMConfig, type LLMConfig } from "../config/llm.config.js";
 import { getActivePrompt, renderPrompt, listPrompts } from "../prompts/prompt-registry.js";
 import { validateEnv } from "@careprep/shared";
@@ -45,6 +45,29 @@ function makeConfig(overrides: Partial<LLMConfig> = {}): LLMConfig {
   };
 }
 
+function makeChecklistInput(
+  chiefComplaint: string,
+  category: ComplaintCategory,
+): ChecklistAugmentationInput {
+  return {
+    chiefComplaint,
+    category,
+    mode: "FULL",
+    priority: "ROUTINE",
+    patient: {
+      ageBand: "75_to_84",
+      codeStatus: "Full Code",
+      allergiesSummary: "NKDA",
+    },
+    guardrails: {
+      status: "READY",
+      blockers: [],
+      warnings: [],
+    },
+    recentSessions: [],
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.LLM_ADAPTER;
@@ -75,7 +98,7 @@ describe("MockAdapter", () => {
   });
 
   it("returns structured checklist response", async () => {
-    const resp = await adapter.generateChecklist("chest pain", "CHEST_PAIN");
+    const resp = await adapter.generateChecklist(makeChecklistInput("chest pain", "CHEST_PAIN"));
     expect(resp.data.complaintCategory).toBe("CHEST_PAIN");
     expect(resp.data.sections.length).toBeGreaterThan(0);
     expect(resp.data.sections[0]!.questions.length).toBeGreaterThan(0);
@@ -254,9 +277,9 @@ describe("LLMService", () => {
     const fb = new FallbackService(baseConfig.circuitBreaker);
     const service = new LLMService(baseConfig, safety, fb);
 
-    const result = await service.generateChecklist("fever and chills", "FEVER");
+    const result = await service.generateChecklist(makeChecklistInput("fever and chills", "FEVER"));
     expect(result.data.sections.length).toBeGreaterThan(0);
-    expect(result.promptVersion).toBe(1);
+    expect(result.promptVersion).toBe(2);
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
@@ -299,7 +322,9 @@ describe("LLMService", () => {
     };
     const service = new LLMService(failConfig, safety, fb);
 
-    const result = await service.generateChecklist("shortness of breath", "SHORTNESS_OF_BREATH");
+    const result = await service.generateChecklist(
+      makeChecklistInput("shortness of breath", "SHORTNESS_OF_BREATH"),
+    );
     expect(result.provider).toBe("deterministic");
     expect(result.fallbackUsed).toBe(true);
     expect(result.fallbackReason).toBe("missing_api_key");
@@ -363,7 +388,7 @@ describe("LLMService", () => {
                   {
                     title: "Assessment",
                     questions: [
-                      { text: "When did pain begin?", type: "TIMESTAMP", required: true },
+                      { text: "Pain score from 1 to 10", type: "NUMERIC", required: false },
                     ],
                   },
                 ],
@@ -396,13 +421,18 @@ describe("LLMService", () => {
       new FallbackService(baseConfig.circuitBreaker),
     );
 
-    const result = await service.generateChecklist("Chest pain radiating to arm", "CHEST_PAIN");
+    const result = await service.generateChecklist(
+      makeChecklistInput("Chest pain radiating to arm", "CHEST_PAIN"),
+    );
     expect(result.provider).toBe("openai");
     expect(result.model).toBe("gpt-4.1-mini");
     expect(result.promptId).toBe("generate-checklist");
     expect(result.promptTokens).toBe(20);
     expect(result.completionTokens).toBe(10);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.messages[1].content).toContain("Augmentation Input JSON");
+    expect(requestBody.messages[1].content).toContain("\"allergiesSummary\": \"NKDA\"");
   });
 
   it("downgrades to mock on invalid openai key", async () => {
@@ -433,14 +463,14 @@ describe("LLMService", () => {
       new FallbackService(baseConfig.circuitBreaker),
     );
 
-    const result = await service.generateChecklist("fall", "FALL");
+    const result = await service.generateChecklist(makeChecklistInput("fall", "FALL"));
     expect(result.provider).toBe("mock");
     expect(result.fallbackUsed).toBe(true);
     expect(result.fallbackReason).toBe("invalid_api_key");
     expect(result.providerState).toBe("unavailable");
   });
 
-  it("downgrades to mock when openai times out inside checklist budget", async () => {
+  it("falls back to the next provider when openai times out inside checklist budget", async () => {
     const fetchMock = vi.fn().mockImplementation((_input: unknown, init?: RequestInit) => {
       return new Promise((_, reject) => {
         init?.signal?.addEventListener("abort", () => {
@@ -473,9 +503,13 @@ describe("LLMService", () => {
       new FallbackService(baseConfig.circuitBreaker),
     );
 
-    const result = await service.generateChecklist("shortness of breath", "SHORTNESS_OF_BREATH", undefined, {
-      timeoutMs: 10,
-    });
+    const result = await service.generateChecklist(
+      makeChecklistInput("shortness of breath", "SHORTNESS_OF_BREATH"),
+      undefined,
+      {
+        timeoutMs: 10,
+      },
+    );
     expect(result.provider).toBe("mock");
     expect(result.fallbackReason).toBe("timeout");
   });
@@ -485,13 +519,62 @@ describe("LLMService", () => {
     const fb = new FallbackService(baseConfig.circuitBreaker);
     const service = new LLMService(baseConfig, safety, fb);
 
-    const first = await service.generateChecklist("fever and chills", "FEVER");
-    const second = await service.generateChecklist("fever and chills", "FEVER");
+    const first = await service.generateChecklist(makeChecklistInput("fever and chills", "FEVER"));
+    const second = await service.generateChecklist(
+      makeChecklistInput("fever and chills", "FEVER"),
+    );
 
     expect(first.cacheHit).toBe(false);
     expect(second.cacheHit).toBe(true);
     expect((second as unknown as Record<string, unknown>).expiresAt).toBeUndefined();
     expect(second.promptId).toBe("generate-checklist");
+  });
+
+  it("bypasses checklist caching when launch augmentation disables reuse", async () => {
+    const safety = new SafetyService();
+    const fb = new FallbackService(baseConfig.circuitBreaker);
+    const service = new LLMService(baseConfig, safety, fb);
+
+    const first = await service.generateChecklist(makeChecklistInput("fever and chills", "FEVER"), undefined, {
+      cache: false,
+    });
+    const second = await service.generateChecklist(
+      makeChecklistInput("fever and chills", "FEVER"),
+      undefined,
+      {
+        cache: false,
+      },
+    );
+
+    expect(first.cacheHit).toBe(false);
+    expect(second.cacheHit).toBe(false);
+  });
+
+  it("returns an empty checklist fallback when patient-specific augmentation fails", async () => {
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai"],
+        capabilities: {
+          classification: false,
+          checklist: true,
+          summary: false,
+          handoff: true,
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateChecklist(
+      makeChecklistInput("shortness of breath", "SHORTNESS_OF_BREATH"),
+      undefined,
+      { fallbackMode: "empty" },
+    );
+
+    expect(result.provider).toBe("deterministic");
+    expect(result.data.sections).toEqual([]);
+    expect(result.promptId).toBe("checklist-empty-fallback");
   });
 });
 
@@ -641,7 +724,7 @@ describe("Disclaimer presence", () => {
       new SafetyService(),
       new FallbackService(config.circuitBreaker),
     );
-    const result = await service.generateChecklist("pain", "PAIN");
+    const result = await service.generateChecklist(makeChecklistInput("pain", "PAIN"));
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 
@@ -678,7 +761,9 @@ describe("Disclaimer presence", () => {
       },
     });
     const service = new LLMService(failConfig, new SafetyService(), fb);
-    const result = await service.generateChecklist("SOB", "SHORTNESS_OF_BREATH");
+    const result = await service.generateChecklist(
+      makeChecklistInput("SOB", "SHORTNESS_OF_BREATH"),
+    );
     expect(result.disclaimer).toBe(DISCLAIMER);
   });
 });

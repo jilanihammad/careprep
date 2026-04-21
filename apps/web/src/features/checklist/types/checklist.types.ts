@@ -1,5 +1,10 @@
+import type { ChecklistQuestionProvenance, ChecklistQuestionProvenanceKind } from "@careprep/shared";
+
 export type {
   AnswerType,
+  ChecklistQuestionProvenanceKind,
+  ChecklistQuestionProvenance,
+  ChecklistRuntimeMetadata,
   ChecklistQuestion,
   ChecklistSection,
   ChecklistItem,
@@ -26,6 +31,8 @@ export interface ChecklistHeaderProps {
 export interface ChecklistSectionProps {
   id: string;
   title: string;
+  description?: string;
+  defaultOpen?: boolean;
   questions: ChecklistQuestionProps[];
 }
 
@@ -34,6 +41,8 @@ export interface ChecklistQuestionProps {
   text: string;
   type: "text" | "number" | "boolean" | "select" | "multi-select";
   required: boolean;
+  source?: ChecklistQuestionProvenanceKind;
+  provenance?: ChecklistQuestionProvenance;
   options?: string[];
   ehrValue?: string;
   ehrStatus?: EhrStatus;

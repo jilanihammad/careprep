@@ -110,6 +110,7 @@ export class SessionService implements ISessionService {
       sections: result.sections,
       generatedAt: new Date().toISOString(),
       source: result.source,
+      runtime: result.runtime,
     };
 
     const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
@@ -145,6 +146,10 @@ export class SessionService implements ISessionService {
       return this.toOutput(session);
     }
 
+    if (session.checklistJson) {
+      return this.toOutput(session);
+    }
+
     // Resolve complaint category code from the DB (e.g. "OTHER", "CHEST_PAIN")
     const categoryCode = (await this.repo.findCategoryCode(session.complaintCategoryId)) ?? "OTHER";
 
@@ -163,6 +168,7 @@ export class SessionService implements ISessionService {
       sections: result.sections,
       generatedAt: new Date().toISOString(),
       source: result.source,
+      runtime: result.runtime,
     };
 
     const updated = await this.repo.update(

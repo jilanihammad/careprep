@@ -11,6 +11,7 @@ import type {
 import { LLMProviderError } from "../errors/llm-provider.error.js";
 import type {
   ClassificationResult,
+  ChecklistAugmentationInput,
   ChecklistResult,
   SummaryResult,
   HandoffResult,
@@ -57,8 +58,7 @@ export class OpenAIAdapter implements ILLMAdapter {
   }
 
   async generateChecklist(
-    chiefComplaint: string,
-    category: string,
+    input: ChecklistAugmentationInput,
     options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>> {
     const prompt = getActivePrompt("generate-checklist");
@@ -67,7 +67,9 @@ export class OpenAIAdapter implements ILLMAdapter {
       promptVersion: prompt.version,
       model: this.config.models.checklist,
       systemPrompt: prompt.systemPrompt,
-      userPrompt: renderPrompt(prompt, { chiefComplaint, category }),
+      userPrompt: renderPrompt(prompt, {
+        augmentationInput: JSON.stringify(input, null, 2),
+      }),
       temperature: options?.temperature ?? prompt.temperature,
       maxTokens: options?.maxTokens ?? prompt.maxTokens,
       timeoutMs: options?.timeoutMs,

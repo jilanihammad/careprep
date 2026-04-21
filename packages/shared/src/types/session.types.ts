@@ -7,6 +7,7 @@ const QUESTION_TYPE_MAP: Record<string, AnswerType> = {
   FREE_TEXT: "text",
   NUMERIC: "number",
   YES_NO: "boolean",
+  SELECT: "select",
   MULTI_SELECT: "multi-select",
   TIMESTAMP: "text",
 };
@@ -16,11 +17,42 @@ export function mapQuestionType(backendType: string): AnswerType {
   return QUESTION_TYPE_MAP[backendType] ?? "text";
 }
 
+export type ChecklistQuestionProvenanceKind =
+  | "required"
+  | "emergency"
+  | "optional_bank"
+  | "ai_suggested"
+  | "auto_populated";
+
+export interface ChecklistQuestionProvenance {
+  kind: ChecklistQuestionProvenanceKind;
+  provider?: string;
+  generatedAt?: string;
+  suggestionReason?: string;
+}
+
+export interface ChecklistRuntimeMetadata {
+  aiSuggestionsPresent: boolean;
+  aiSuggestionCount: number;
+  fallbackUsed: boolean;
+  fallbackReason?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  promptId?: string | null;
+  promptVersion?: number | null;
+  generatedAt?: string | null;
+  latencyMs?: number | null;
+  providerState?: string | null;
+  cacheHit?: boolean;
+}
+
 export interface ChecklistQuestion {
   id: string;
   text: string;
   type: AnswerType;
   required: boolean;
+  source?: ChecklistQuestionProvenanceKind;
+  provenance?: ChecklistQuestionProvenance;
   options?: string[];
   ehrValue?: string;
   answer?: unknown;
@@ -29,12 +61,18 @@ export interface ChecklistQuestion {
 export interface ChecklistSection {
   id: string;
   title: string;
+  description?: string;
+  provenanceKind?: ChecklistQuestionProvenanceKind;
+  collapsedByDefault?: boolean;
   questions: ChecklistQuestion[];
 }
 
 export interface ChecklistItem {
   version: number;
   sections: ChecklistSection[];
+  source?: "llm" | "deterministic" | "merged";
+  generatedAt?: string;
+  runtime?: ChecklistRuntimeMetadata;
 }
 
 export interface ResponseValue {

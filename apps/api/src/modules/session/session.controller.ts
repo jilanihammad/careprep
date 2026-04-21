@@ -205,14 +205,22 @@ function toSessionResponse(
     checklist: output.checklist
       ? {
           version: output.checklist.schema_version,
+          source: output.checklist.source,
+          generatedAt: output.checklist.generatedAt,
+          runtime: output.checklist.runtime,
           sections: output.checklist.sections.map((s) => ({
             id: s.id,
             title: s.title,
+            description: s.description,
+            provenanceKind: s.provenanceKind,
+            collapsedByDefault: s.collapsedByDefault,
             questions: s.questions.map((q) => ({
               id: q.id,
               text: q.text,
               type: mapQuestionType(q.type),
               required: q.required,
+              source: q.source,
+              provenance: q.provenance,
               options: q.options,
             })),
           })),

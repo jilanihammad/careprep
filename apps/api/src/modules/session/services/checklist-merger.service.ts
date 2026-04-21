@@ -17,7 +17,8 @@ export class ChecklistMergerService {
     const allQuestions = [
       ...input.emergencyQuestions,
       ...input.requiredQuestions,
-      ...input.llmQuestions,
+      ...input.optionalBankQuestions,
+      ...input.aiSuggestedQuestions,
       ...input.autoPopulatedQuestions,
     ];
 
@@ -28,12 +29,16 @@ export class ChecklistMergerService {
 
   /**
    * Deduplicates questions by text (case-insensitive).
-   * Earlier entries win (emergency > required > llm > auto-populated).
+   * Earlier entries win (emergency > required > optional_bank > ai_suggested > auto-populated).
    */
   private deduplicate(questions: ChecklistQuestion[]): ChecklistQuestion[] {
     const seen = new Map<string, ChecklistQuestion>();
     for (const q of questions) {
-      const key = q.text.toLowerCase().trim();
+      const key = q.text
+        .toLowerCase()
+        .trim()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ");
       if (!seen.has(key)) {
         seen.set(key, q);
       }
@@ -43,14 +48,15 @@ export class ChecklistMergerService {
 
   /**
    * Orders questions by source priority:
-   * emergency(0) → required(1) → llm(2) → auto_populated(3)
+   * emergency(0) → required(1) → optional_bank(2) → ai_suggested(3) → auto_populated(4)
    */
   private orderByPriority(questions: ChecklistQuestion[]): ChecklistQuestion[] {
     const priority: Record<string, number> = {
       emergency: 0,
       required: 1,
-      llm: 2,
-      auto_populated: 3,
+      optional_bank: 2,
+      ai_suggested: 3,
+      auto_populated: 4,
     };
 
     return [...questions].sort((a, b) => {
@@ -66,17 +72,20 @@ export class ChecklistMergerService {
     const sectionMap = new Map<string, ChecklistQuestion[]>();
 
     for (const q of questions) {
-      const sectionTitle = this.sectionTitleForSource(q.source);
-      const existing = sectionMap.get(sectionTitle) ?? [];
+      const existing = sectionMap.get(q.source) ?? [];
       existing.push(q);
-      sectionMap.set(sectionTitle, existing);
+      sectionMap.set(q.source, existing);
     }
 
     let sectionIndex = 0;
-    for (const [title, qs] of sectionMap) {
+    for (const [, qs] of sectionMap) {
+      const source = qs[0]?.source;
       sections.push({
         id: `section-${sectionIndex++}`,
-        title,
+        title: this.sectionTitleForSource(source, qs.length),
+        description: this.sectionDescriptionForSource(source),
+        provenanceKind: source,
+        collapsedByDefault: source === "ai_suggested" && qs.length > 3,
         questions: qs,
       });
     }
@@ -84,18 +93,25 @@ export class ChecklistMergerService {
     return sections;
   }
 
-  private sectionTitleForSource(source: string): string {
+  private sectionTitleForSource(source: string | undefined, count: number): string {
     switch (source) {
       case "emergency":
         return "Emergency Assessment";
       case "required":
         return "Required Assessment";
-      case "llm":
+      case "optional_bank":
         return "Additional Assessment";
+      case "ai_suggested":
+        return `Suggested follow-ups (${count})`;
       case "auto_populated":
         return "Auto-Populated Data";
       default:
         return "Other";
     }
+  }
+
+  private sectionDescriptionForSource(source: string | undefined): string | undefined {
+    if (source !== "ai_suggested") return undefined;
+    return "Optional prompts generated from the current concern and recent local context.";
   }
 }

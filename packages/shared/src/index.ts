@@ -33,6 +33,9 @@ export { mapQuestionType, resolveStatusAlias } from "./types/session.types.js";
 export type {
   GuardrailState,
   AnswerType,
+  ChecklistQuestionProvenanceKind,
+  ChecklistQuestionProvenance,
+  ChecklistRuntimeMetadata,
   ChecklistQuestion,
   ChecklistSection,
   ChecklistItem,

@@ -5,6 +5,7 @@ import { StateMachineService } from "../services/state-machine.service.js";
 import { EmergencyCheckService } from "../services/emergency-check.service.js";
 import { ChecklistMergerService } from "../services/checklist-merger.service.js";
 import { ChecklistEngineService } from "../services/checklist-engine.service.js";
+import { ChecklistAugmentationContextService } from "../services/checklist-augmentation-context.service.js";
 import { AutoPopulateService } from "../services/auto-populate.service.js";
 import { validateResponse } from "../validators/response-validator.js";
 import { isValidTransition } from "../validators/state-transition.js";
@@ -15,6 +16,7 @@ import { updateResponseSchema } from "../dtos/update-response.dto.js";
 import type { ISessionRepository } from "../interfaces/session-repository.interface.js";
 import type { Session, SessionMode, SessionPriority, SessionStatus } from "@careprep/db";
 import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
+import type { ChecklistQuestionSource } from "../types/session.types.js";
 
 // ============================
 // Test helpers
@@ -85,7 +87,57 @@ function buildChecklistEngine() {
   const emergencyCheck = new EmergencyCheckService();
   const merger = new ChecklistMergerService();
   const autoPopulate = new AutoPopulateService();
-  return new ChecklistEngineService(emergencyCheck, merger, autoPopulate, null, null);
+  return new ChecklistEngineService(emergencyCheck, merger, autoPopulate, null, null, null);
+}
+
+function makeChecklistQuestion(input: {
+  id: string;
+  text: string;
+  type: string;
+  required: boolean;
+  source: ChecklistQuestionSource;
+}) {
+  return {
+    ...input,
+    provenance: { kind: input.source },
+  };
+}
+
+function makeChecklistData() {
+  return {
+    schema_version: 1,
+    generatedAt: new Date("2025-01-01").toISOString(),
+    source: "deterministic" as const,
+    runtime: {
+      aiSuggestionsPresent: false,
+      aiSuggestionCount: 0,
+      fallbackUsed: false,
+      fallbackReason: null,
+      provider: null,
+      model: null,
+      promptId: null,
+      promptVersion: null,
+      generatedAt: null,
+      latencyMs: null,
+      providerState: null,
+      cacheHit: false,
+    },
+    sections: [
+      {
+        id: "section-0",
+        title: "Required Assessment",
+        questions: [
+          makeChecklistQuestion({
+            id: "q1",
+            text: "Vitals",
+            type: "FREE_TEXT",
+            required: true,
+            source: "required",
+          }),
+        ],
+      },
+    ],
+  };
 }
 
 // ============================
@@ -161,6 +213,39 @@ describe("SessionService", () => {
     vi.mocked(repo.findById).mockResolvedValue(null);
 
     await expect(service.getById("missing", "fac-001")).rejects.toThrow("not found");
+  });
+
+  it("does not regenerate a persisted checklist after answers exist", async () => {
+    const existingSession = makeSession({
+      checklistJson: makeChecklistData(),
+      responsesJson: {
+        schema_version: 1,
+        answers: {
+          q1: { value: "Documented", answeredAt: new Date("2025-01-01").toISOString() },
+        },
+      },
+      providerMetadata: { version: 1, idempotencyKey: "key-001" },
+    });
+    vi.mocked(repo.findById).mockResolvedValue(existingSession);
+
+    const result = await service.generateChecklist("sess-001", "fac-001", "new-key");
+
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(result.checklist?.sections[0]?.questions[0]?.id).toBe("q1");
+  });
+
+  it("does not regenerate a persisted checklist before answers are captured", async () => {
+    const existingSession = makeSession({
+      checklistJson: makeChecklistData(),
+      responsesJson: { schema_version: 1, answers: {} },
+      providerMetadata: { version: 1, idempotencyKey: "key-001" },
+    });
+    vi.mocked(repo.findById).mockResolvedValue(existingSession);
+
+    const result = await service.generateChecklist("sess-001", "fac-001", "another-key");
+
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(result.checklist?.sections[0]?.questions[0]?.id).toBe("q1");
   });
 });
 
@@ -295,10 +380,23 @@ describe("ChecklistMergerService", () => {
     const sections = merger.merge({
       emergencyQuestions: [],
       requiredQuestions: [
-        { id: "r1", text: "Blood pressure", type: "FREE_TEXT", required: true, source: "required" },
+        makeChecklistQuestion({
+          id: "r1",
+          text: "Blood pressure",
+          type: "FREE_TEXT",
+          required: true,
+          source: "required",
+        }),
       ],
-      llmQuestions: [
-        { id: "l1", text: "Other symptoms", type: "FREE_TEXT", required: false, source: "llm" },
+      optionalBankQuestions: [],
+      aiSuggestedQuestions: [
+        makeChecklistQuestion({
+          id: "l1",
+          text: "Other symptoms",
+          type: "FREE_TEXT",
+          required: false,
+          source: "ai_suggested",
+        }),
       ],
       autoPopulatedQuestions: [],
     });
@@ -312,11 +410,30 @@ describe("ChecklistMergerService", () => {
     const sections = merger.merge({
       emergencyQuestions: [],
       requiredQuestions: [
-        { id: "r1", text: "Vitals check", type: "YES_NO", required: true, source: "required" },
+        makeChecklistQuestion({
+          id: "r1",
+          text: "Vitals check",
+          type: "YES_NO",
+          required: true,
+          source: "required",
+        }),
       ],
-      llmQuestions: [
-        { id: "l1", text: "Recent travel", type: "YES_NO", required: false, source: "llm" },
-        { id: "l2", text: "Medication changes", type: "FREE_TEXT", required: false, source: "llm" },
+      optionalBankQuestions: [],
+      aiSuggestedQuestions: [
+        makeChecklistQuestion({
+          id: "l1",
+          text: "Recent travel",
+          type: "YES_NO",
+          required: false,
+          source: "ai_suggested",
+        }),
+        makeChecklistQuestion({
+          id: "l2",
+          text: "Medication changes",
+          type: "FREE_TEXT",
+          required: false,
+          source: "ai_suggested",
+        }),
       ],
       autoPopulatedQuestions: [],
     });
@@ -329,10 +446,23 @@ describe("ChecklistMergerService", () => {
     const sections = merger.merge({
       emergencyQuestions: [],
       requiredQuestions: [
-        { id: "r1", text: "Blood Pressure", type: "FREE_TEXT", required: true, source: "required" },
+        makeChecklistQuestion({
+          id: "r1",
+          text: "Blood Pressure",
+          type: "FREE_TEXT",
+          required: true,
+          source: "required",
+        }),
       ],
-      llmQuestions: [
-        { id: "l1", text: "blood pressure", type: "FREE_TEXT", required: false, source: "llm" },
+      optionalBankQuestions: [],
+      aiSuggestedQuestions: [
+        makeChecklistQuestion({
+          id: "l1",
+          text: "blood pressure",
+          type: "FREE_TEXT",
+          required: false,
+          source: "ai_suggested",
+        }),
       ],
       autoPopulatedQuestions: [],
     });
@@ -343,31 +473,64 @@ describe("ChecklistMergerService", () => {
     expect(allQuestions[0]!.source).toBe("required");
   });
 
-  it("orders: emergency → required → llm → auto_populated", () => {
+  it("orders: emergency → required → optional_bank → ai_suggested → auto_populated", () => {
     const sections = merger.merge({
       emergencyQuestions: [
-        { id: "e1", text: "Assess ABCs", type: "YES_NO", required: true, source: "emergency" },
+        makeChecklistQuestion({
+          id: "e1",
+          text: "Assess ABCs",
+          type: "YES_NO",
+          required: true,
+          source: "emergency",
+        }),
       ],
       requiredQuestions: [
-        { id: "r1", text: "Vitals", type: "FREE_TEXT", required: true, source: "required" },
+        makeChecklistQuestion({
+          id: "r1",
+          text: "Vitals",
+          type: "FREE_TEXT",
+          required: true,
+          source: "required",
+        }),
       ],
-      llmQuestions: [
-        { id: "l1", text: "History", type: "FREE_TEXT", required: false, source: "llm" },
+      optionalBankQuestions: [
+        makeChecklistQuestion({
+          id: "o1",
+          text: "History",
+          type: "FREE_TEXT",
+          required: false,
+          source: "optional_bank",
+        }),
+      ],
+      aiSuggestedQuestions: [
+        makeChecklistQuestion({
+          id: "l1",
+          text: "Nurse concern",
+          type: "FREE_TEXT",
+          required: false,
+          source: "ai_suggested",
+        }),
       ],
       autoPopulatedQuestions: [
-        {
+        makeChecklistQuestion({
           id: "a1",
           text: "Temperature",
           type: "NUMERIC",
           required: false,
           source: "auto_populated",
-        },
+        }),
       ],
     });
 
     const allQuestions = sections.flatMap((s) => s.questions);
     const sources = allQuestions.map((q) => q.source);
-    expect(sources).toEqual(["emergency", "required", "llm", "auto_populated"]);
+    expect(sources).toEqual([
+      "emergency",
+      "required",
+      "optional_bank",
+      "ai_suggested",
+      "auto_populated",
+    ]);
   });
 });
 
@@ -376,90 +539,90 @@ describe("ChecklistMergerService", () => {
 // ============================
 describe("validateResponse", () => {
   it("passes valid FREE_TEXT response", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Describe",
       type: "FREE_TEXT",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, "Some text")).toBeNull();
   });
 
   it("fails FREE_TEXT with non-string value", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Describe",
       type: "FREE_TEXT",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, 42)).toBe("FREE_TEXT answer must be a string");
   });
 
   it("passes valid YES_NO response", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Check?",
       type: "YES_NO",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, true)).toBeNull();
   });
 
   it("fails YES_NO with string value", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Check?",
       type: "YES_NO",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, "yes")).toBe("YES_NO answer must be a boolean");
   });
 
   it("passes valid NUMERIC response", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Rate",
       type: "NUMERIC",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, 7)).toBeNull();
   });
 
   it("fails NUMERIC with string value", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Rate",
       type: "NUMERIC",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, "seven")).toBe("NUMERIC answer must be a number");
   });
 
   it("passes skipped responses regardless of type", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Required",
       type: "FREE_TEXT",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, null, true)).toBeNull();
   });
 
   it("fails required question with null value when not skipped", () => {
-    const question = {
+    const question = makeChecklistQuestion({
       id: "q1",
       text: "Required",
       type: "FREE_TEXT",
       required: true,
-      source: "required" as const,
-    };
+      source: "required",
+    });
     expect(validateResponse(question, null)).toBe("Required question must have a value");
   });
 });
@@ -488,6 +651,7 @@ describe("ChecklistEngineService — STAT mode", () => {
       merger,
       autoPopulate,
       mockQuestionBank,
+      null,
       null,
     );
 
@@ -518,7 +682,14 @@ describe("ChecklistEngineService — emergency handling", () => {
     const merger = new ChecklistMergerService();
     const autoPopulate = new AutoPopulateService();
 
-    const engine = new ChecklistEngineService(emergencyCheck, merger, autoPopulate, null, null);
+    const engine = new ChecklistEngineService(
+      emergencyCheck,
+      merger,
+      autoPopulate,
+      null,
+      null,
+      null,
+    );
 
     const result = await engine.generate({
       sessionId: "sess-001",
@@ -535,6 +706,208 @@ describe("ChecklistEngineService — emergency handling", () => {
     const emergencySection = result.sections.find((s) => s.title === "Emergency Assessment");
     expect(emergencySection).toBeDefined();
     expect(emergencySection!.questions.length).toBeGreaterThan(0);
+  });
+
+  it("keeps emergency sessions deterministic-only even when an LLM provider is available", async () => {
+    const llmProvider = {
+      generateChecklist: vi.fn(),
+    };
+    const engine = new ChecklistEngineService(
+      new EmergencyCheckService(),
+      new ChecklistMergerService(),
+      new AutoPopulateService(),
+      null,
+      llmProvider,
+      null,
+    );
+
+    const result = await engine.generate({
+      sessionId: "sess-001",
+      facilityId: "fac-001",
+      complaintCategory: "CHEST_PAIN",
+      chiefComplaintText: "Chest pain radiating to arm",
+      mode: "FULL",
+      priority: "ROUTINE",
+      patientId: "pat-001",
+    });
+
+    expect(llmProvider.generateChecklist).not.toHaveBeenCalled();
+    expect(result.runtime.aiSuggestionsPresent).toBe(false);
+    expect(result.sections.some((section) => section.provenanceKind === "ai_suggested")).toBe(false);
+  });
+});
+
+describe("ChecklistEngineService — AI augmentation", () => {
+  it("normalizes AI types, preserves provenance, and keeps stable ids", async () => {
+    const engine = new ChecklistEngineService(
+      new EmergencyCheckService(),
+      new ChecklistMergerService(),
+      new AutoPopulateService(),
+      null,
+      {
+        generateChecklist: vi.fn().mockResolvedValue({
+          provider: "mock",
+          model: "mock-v1",
+          promptId: "generate-checklist",
+          promptVersion: 2,
+          generatedAt: new Date("2025-01-02").toISOString(),
+          latencyMs: 12,
+          promptTokens: 10,
+          completionTokens: 5,
+          totalTokens: 15,
+          tokensUsed: 15,
+          fallbackUsed: false,
+          fallbackReason: null,
+          providerState: "available",
+          cacheHit: false,
+          data: {
+            sections: [
+              {
+                title: "Suggested follow-ups",
+                questions: [
+                  {
+                    text: "Rate severity from 1 to 10",
+                    type: "SCALE",
+                    required: false,
+                    suggestionReason: "Quantifies severity.",
+                  },
+                  {
+                    text: "Which shift first noticed the change?",
+                    type: "SELECT",
+                    required: false,
+                    options: ["Day", "Evening", "Night"],
+                  },
+                  {
+                    text: "Unsupported select",
+                    type: "SELECT",
+                    required: false,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+      null,
+    );
+
+    const first = await engine.generate({
+      sessionId: "sess-001",
+      facilityId: "fac-001",
+      complaintCategory: "FEVER",
+      chiefComplaintText: "Fever and chills",
+      mode: "FULL",
+      priority: "ROUTINE",
+      patientId: "pat-001",
+    });
+    const second = await engine.generate({
+      sessionId: "sess-001",
+      facilityId: "fac-001",
+      complaintCategory: "FEVER",
+      chiefComplaintText: "Fever and chills",
+      mode: "FULL",
+      priority: "ROUTINE",
+      patientId: "pat-001",
+    });
+
+    const aiSection = first.sections.find((section) => section.provenanceKind === "ai_suggested");
+    expect(aiSection?.title).toBe("Suggested follow-ups (2)");
+    expect(aiSection?.collapsedByDefault).toBe(false);
+    expect(aiSection?.questions.map((question) => question.type)).toEqual(["NUMERIC", "SELECT"]);
+    expect(aiSection?.questions.every((question) => question.source === "ai_suggested")).toBe(true);
+    expect(aiSection?.questions[0]?.provenance.suggestionReason).toBe("Quantifies severity.");
+    expect(second.sections.at(-1)?.questions.map((question) => question.id)).toEqual(
+      aiSection?.questions.map((question) => question.id),
+    );
+  });
+
+  it("falls back to deterministic questions when augmentation context assembly fails", async () => {
+    const engine = new ChecklistEngineService(
+      new EmergencyCheckService(),
+      new ChecklistMergerService(),
+      new AutoPopulateService(),
+      {
+        selectQuestions: vi.fn().mockResolvedValue({
+          questions: [
+            {
+              id: "o1",
+              questionText: "Recent travel",
+              answerType: "YES_NO",
+              isRequired: false,
+            },
+          ],
+        }),
+      },
+      {
+        generateChecklist: vi.fn(),
+      },
+      {
+        build: vi.fn().mockRejectedValue(new Error("db unavailable")),
+      } as never,
+    );
+
+    const result = await engine.generate({
+      sessionId: "sess-001",
+      facilityId: "fac-001",
+      complaintCategory: "FEVER",
+      chiefComplaintText: "Fever and chills",
+      mode: "FULL",
+      priority: "ROUTINE",
+      patientId: "pat-001",
+    });
+
+    expect(result.source).toBe("deterministic");
+    expect(result.runtime.aiSuggestionsPresent).toBe(false);
+    expect(result.sections.some((section) => section.provenanceKind === "ai_suggested")).toBe(false);
+  });
+});
+
+describe("ChecklistAugmentationContextService", () => {
+  it("builds a bounded augmentation input from compact patient and recent-session context", async () => {
+    const prisma = {
+      session: {
+        findUnique: vi.fn().mockResolvedValue({
+          readinessJson: {
+            status: "READY_WITH_WARNINGS",
+            blockers: [{ code: "MISSING_REQUIRED_FIELD", message: "Need vitals" }],
+            warnings: [{ code: "MISSING_RECOMMENDED_CONTEXT", message: "Need baseline" }],
+          },
+          patient: {
+            dobEncrypted: "enc:1942-03-15",
+            roomNumber: "101A",
+            allergiesEncrypted: "enc:NKDA",
+            codeStatusEncrypted: "enc:Full Code",
+          },
+        }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            createdAt: new Date("2025-01-01"),
+            chiefComplaintText: "Shortness of breath overnight",
+            priority: "URGENT",
+            status: "COMPLETED",
+            complaintCategory: { code: "SHORTNESS_OF_BREATH" },
+          },
+        ]),
+      },
+    };
+
+    const service = new ChecklistAugmentationContextService(prisma as never);
+
+    const result = await service.build({
+      sessionId: "sess-001",
+      facilityId: "fac-001",
+      complaintCategory: "FEVER",
+      chiefComplaintText: "Fever and chills",
+      mode: "FULL",
+      priority: "ROUTINE",
+      patientId: "pat-001",
+    });
+
+    expect(result.patient.ageBand).toBe("75_to_84");
+    expect(result.patient.allergiesSummary).toBe("NKDA");
+    expect(result.guardrails.status).toBe("READY_WITH_WARNINGS");
+    expect(result.recentSessions).toHaveLength(1);
+    expect(result.recentSessions[0]?.complaint).toContain("Shortness of breath");
   });
 });
 

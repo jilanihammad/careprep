@@ -165,11 +165,15 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
               key={section.id}
               id={section.id}
               title={section.title}
+              description={section.description}
+              defaultOpen={!section.collapsedByDefault}
               questions={section.questions.map((q) => ({
                 id: q.id,
                 text: q.text,
-                type: q.type as "text" | "number" | "boolean" | "select" | "multi-select",
+                type: q.type,
                 required: q.required,
+                source: q.source,
+                provenance: q.provenance,
                 options: q.options,
                 ehrValue: q.ehrValue,
                 value: store.responses[q.id]?.value ?? q.answer ?? "",
