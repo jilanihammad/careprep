@@ -12,6 +12,29 @@ export function useSummary(sessionId: string | undefined) {
   });
 }
 
+export function useGenerateSummary() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      nurseRecommendation,
+    }: {
+      sessionId: string;
+      nurseRecommendation?: string;
+    }) =>
+      apiClient(`/api/v1/sessions/${sessionId}/generate-summary`, {
+        method: "POST",
+        body: JSON.stringify({ nurseRecommendation }),
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.summaries.detail(variables.sessionId),
+      });
+    },
+  });
+}
+
 export function useUpdateNurseRecommendation() {
   const queryClient = useQueryClient();
 

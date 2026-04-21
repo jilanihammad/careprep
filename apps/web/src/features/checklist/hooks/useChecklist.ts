@@ -14,12 +14,15 @@ export function useSaveResponses() {
   return useMutation({
     mutationFn: ({ sessionId, responses }: SaveResponsesPayload) =>
       apiClient(`/api/v1/sessions/${sessionId}/responses`, {
-        method: "PUT",
+        method: "POST",
         body: JSON.stringify({ version: 1, answers: responses }),
       }),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.checklists.detail(variables.sessionId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.readiness.byChecklist(variables.sessionId),
       });
     },
   });

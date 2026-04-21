@@ -1,27 +1,39 @@
-/**
- * Shortness of breath readiness rule.
- * Requires: vitals (SpO2), breath sounds, onset.
- */
+import type { ChecklistQuestion } from "../../session/types/session.types.js";
+import type { GuardrailQuestionMatcher, ReadinessRule } from "../types/readiness.types.js";
 
-import type { ReadinessRule, RequiredField } from "../types/readiness.types.js";
+function normalize(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
 
 export class ShortnessOfBreathRule implements ReadinessRule {
   readonly code = "SHORTNESS_OF_BREATH";
-  readonly label = "Shortness of Breath Readiness";
+  readonly label = "Shortness-of-breath guardrails";
 
-  requiredFields(): RequiredField[] {
+  warningMatchers(): GuardrailQuestionMatcher[] {
     return [
-      { questionId: "patient_id", label: "Patient identified", section: "Demographics" },
-      { questionId: "chief_complaint", label: "Chief complaint described", section: "Assessment" },
-      { questionId: "vitals_bp", label: "Blood pressure", section: "Vitals" },
-      { questionId: "vitals_hr", label: "Heart rate", section: "Vitals" },
-      { questionId: "vitals_temp", label: "Temperature", section: "Vitals" },
-      { questionId: "vitals_spo2", label: "SpO2", section: "Vitals" },
-      { questionId: "vitals_rr", label: "Respiratory rate", section: "Vitals" },
-      { questionId: "breath_sounds", label: "Breath sounds", section: "Respiratory" },
-      { questionId: "sob_onset", label: "Onset of shortness of breath", section: "Respiratory" },
-      { questionId: "sob_severity", label: "Severity at rest vs exertion", section: "Respiratory" },
-      { questionId: "oxygen_use", label: "Supplemental oxygen use", section: "Respiratory" },
+      {
+        code: "MISSING_DYSPNEA_CONTEXT",
+        label: "Dyspnea context missing",
+        section: "Respiratory",
+        textPatterns: ["exertion", "at rest"],
+        message: "Whether the dyspnea is worse with exertion or at rest is still missing.",
+      },
+      {
+        code: "MISSING_RESPIRATORY_ASSOCIATED_SYMPTOMS",
+        label: "Associated respiratory symptoms missing",
+        section: "Respiratory",
+        textPatterns: ["cough", "wheezing"],
+        message: "Associated cough or wheezing is still undocumented.",
+      },
     ];
+  }
+
+  findWarningQuestions(questions: ChecklistQuestion[]): ChecklistQuestion[] {
+    return questions.filter((question) => {
+      const text = normalize(question.text);
+      return this.warningMatchers().some((matcher) =>
+        matcher.textPatterns.some((pattern) => text.includes(normalize(pattern))),
+      );
+    });
   }
 }

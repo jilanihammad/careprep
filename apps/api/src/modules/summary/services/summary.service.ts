@@ -19,6 +19,15 @@ import { buildSummaryFromResponses } from "./summary-builder.service.js";
 import type { HandoffBuilderService } from "./handoff-builder.service.js";
 import { NotFoundError, ConflictError } from "@careprep/shared";
 import type { PrismaClient } from "@careprep/db";
+import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
+import type { ReadinessResult } from "../../readiness/types/readiness.types.js";
+
+export class SummaryGuardrailBlockedError extends Error {
+  constructor(public readonly guardrails: ReadinessResult) {
+    super("Summary generation blocked by deterministic guardrails");
+    this.name = "SummaryGuardrailBlockedError";
+  }
+}
 
 export class SummaryService implements ISummaryService {
   private readonly generating = new Set<string>();
@@ -29,6 +38,7 @@ export class SummaryService implements ISummaryService {
     private readonly repo: ISummaryRepository,
     private readonly handoffBuilder: HandoffBuilderService,
     private readonly prisma: PrismaClient,
+    private readonly readinessService: IReadinessService,
   ) {}
 
   async generate(input: GenerateSummaryInput): Promise<SummaryOutput> {
@@ -44,6 +54,13 @@ export class SummaryService implements ISummaryService {
     await this.repo.updateStatus(input.sessionId, "GENERATING");
 
     try {
+      const guardrails = await this.readinessService.evaluate(input.sessionId);
+      if (guardrails.proceed?.summaryGeneration === "blocked") {
+        this.statuses.set(input.sessionId, "NONE");
+        await this.repo.updateStatus(input.sessionId, "NONE");
+        throw new SummaryGuardrailBlockedError(guardrails);
+      }
+
       const session = await this.prisma.session.findUnique({
         where: { id: input.sessionId },
         include: { complaintCategory: true, user: true },

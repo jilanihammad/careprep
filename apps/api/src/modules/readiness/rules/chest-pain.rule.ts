@@ -1,28 +1,39 @@
-/**
- * Chest pain readiness rule.
- * Requires: vitals, medications, allergies, pain assessment.
- */
+import type { ChecklistQuestion } from "../../session/types/session.types.js";
+import type { GuardrailQuestionMatcher, ReadinessRule } from "../types/readiness.types.js";
 
-import type { ReadinessRule, RequiredField } from "../types/readiness.types.js";
+function normalize(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
 
 export class ChestPainRule implements ReadinessRule {
   readonly code = "CHEST_PAIN";
-  readonly label = "Chest Pain Readiness";
+  readonly label = "Chest pain guardrails";
 
-  requiredFields(): RequiredField[] {
+  warningMatchers(): GuardrailQuestionMatcher[] {
     return [
-      { questionId: "patient_id", label: "Patient identified", section: "Demographics" },
-      { questionId: "chief_complaint", label: "Chief complaint described", section: "Assessment" },
-      { questionId: "vitals_bp", label: "Blood pressure", section: "Vitals" },
-      { questionId: "vitals_hr", label: "Heart rate", section: "Vitals" },
-      { questionId: "vitals_temp", label: "Temperature", section: "Vitals" },
-      { questionId: "vitals_spo2", label: "SpO2", section: "Vitals" },
-      { questionId: "medications_current", label: "Current medications", section: "Medications" },
-      { questionId: "allergies_list", label: "Allergies", section: "Allergies" },
-      { questionId: "pain_location", label: "Pain location", section: "Pain Assessment" },
-      { questionId: "pain_severity", label: "Pain severity (0-10)", section: "Pain Assessment" },
-      { questionId: "pain_onset", label: "Pain onset time", section: "Pain Assessment" },
-      { questionId: "pain_character", label: "Pain character", section: "Pain Assessment" },
+      {
+        code: "MISSING_RADIATION_CONTEXT",
+        label: "Radiation pattern missing",
+        section: "Chest Pain Assessment",
+        textPatterns: ["radiating to the arm", "radiating to the jaw", "radiating"],
+        message: "Chest-pain radiation details are still missing.",
+      },
+      {
+        code: "MISSING_ASSOCIATED_SYMPTOMS",
+        label: "Associated symptoms missing",
+        section: "Associated Symptoms",
+        textPatterns: ["diaphoresis", "nausea"],
+        message: "Associated diaphoresis or nausea is still undocumented.",
+      },
     ];
+  }
+
+  findWarningQuestions(questions: ChecklistQuestion[]): ChecklistQuestion[] {
+    return questions.filter((question) => {
+      const text = normalize(question.text);
+      return this.warningMatchers().some((matcher) =>
+        matcher.textPatterns.some((pattern) => text.includes(normalize(pattern))),
+      );
+    });
   }
 }

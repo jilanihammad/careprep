@@ -1,27 +1,39 @@
-/**
- * Fall readiness rule.
- * Requires: vitals, neuro check, injury assessment.
- */
+import type { ChecklistQuestion } from "../../session/types/session.types.js";
+import type { GuardrailQuestionMatcher, ReadinessRule } from "../types/readiness.types.js";
 
-import type { ReadinessRule, RequiredField } from "../types/readiness.types.js";
+function normalize(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
 
 export class FallRule implements ReadinessRule {
   readonly code = "FALL";
-  readonly label = "Fall Readiness";
+  readonly label = "Fall guardrails";
 
-  requiredFields(): RequiredField[] {
+  warningMatchers(): GuardrailQuestionMatcher[] {
     return [
-      { questionId: "patient_id", label: "Patient identified", section: "Demographics" },
-      { questionId: "chief_complaint", label: "Chief complaint described", section: "Assessment" },
-      { questionId: "vitals_bp", label: "Blood pressure", section: "Vitals" },
-      { questionId: "vitals_hr", label: "Heart rate", section: "Vitals" },
-      { questionId: "vitals_temp", label: "Temperature", section: "Vitals" },
-      { questionId: "neuro_orientation", label: "Orientation status", section: "Neuro Check" },
-      { questionId: "neuro_pupils", label: "Pupil response", section: "Neuro Check" },
-      { questionId: "neuro_gcs", label: "GCS score", section: "Neuro Check" },
-      { questionId: "injury_location", label: "Injury location", section: "Injury Assessment" },
-      { questionId: "injury_type", label: "Injury type", section: "Injury Assessment" },
-      { questionId: "fall_witnessed", label: "Fall witnessed", section: "Injury Assessment" },
+      {
+        code: "MISSING_FALL_MECHANISM",
+        label: "Mechanism of fall missing",
+        section: "Fall Details",
+        textPatterns: ["mechanism of fall"],
+        message: "Mechanism of fall is still missing.",
+      },
+      {
+        code: "MISSING_VISIBLE_INJURY_DETAIL",
+        label: "Visible injury detail missing",
+        section: "Injury Assessment",
+        textPatterns: ["visible injury", "swelling", "deformity"],
+        message: "Visible injury, swelling, or deformity details are still missing.",
+      },
     ];
+  }
+
+  findWarningQuestions(questions: ChecklistQuestion[]): ChecklistQuestion[] {
+    return questions.filter((question) => {
+      const text = normalize(question.text);
+      return this.warningMatchers().some((matcher) =>
+        matcher.textPatterns.some((pattern) => text.includes(normalize(pattern))),
+      );
+    });
   }
 }

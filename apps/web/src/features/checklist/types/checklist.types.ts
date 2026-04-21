@@ -5,7 +5,11 @@ export type {
   ChecklistItem,
   ResponseValue,
   SessionResponses,
+  GuardrailState,
   ReadinessState,
+  GuardrailStatus,
+  GuardrailFinding,
+  GuardrailOverrideInfo,
   Session,
 } from "@careprep/shared";
 
@@ -43,8 +47,10 @@ export interface EmergencyBannerProps {
 }
 
 export interface ReadinessStripProps {
-  ready: boolean;
+  status: "READY" | "READY_WITH_WARNINGS" | "BLOCKED" | "OVERRIDE";
   score: number;
   maxScore: number;
-  missingRequired: string[];
+  blockers: string[];
+  warnings: string[];
+  overrideReason?: string;
 }

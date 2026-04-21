@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,12 @@ import { EmergencyBanner } from "../components/EmergencyBanner";
 import { ReadinessStrip } from "../components/ReadinessStrip";
 import { useSession } from "../hooks/useSession";
 import { useSaveResponses } from "../hooks/useChecklist";
+import { useGuardrails } from "../hooks/useGuardrails";
 import { useReadiness } from "../hooks/useReadiness";
 import { useChecklistStore } from "../stores/checklist.store";
+import { apiClient } from "@/lib/api-client";
+import { queryKeys } from "@/lib/query-keys";
+import type { ReadinessState } from "@careprep/shared";
 
 interface ChecklistContainerProps {
   sessionId: string;
@@ -23,11 +28,14 @@ interface ChecklistContainerProps {
 
 export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user, onBeforeLogout } = useAuth();
   const { data: session, isLoading, error } = useSession(sessionId);
+  const { data: guardrails } = useGuardrails(sessionId);
   const saveResponses = useSaveResponses();
   const store = useChecklistStore();
-  const readiness = useReadiness(store.sections, store.responses);
+  const localReadiness = useReadiness(store.sections, store.responses);
+  const [guardrailError, setGuardrailError] = useState<string | null>(null);
 
   // Initialize store when session data loads
   useEffect(() => {
@@ -80,6 +88,32 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
     store.acknowledgeEmergency(user?.sub ?? "unknown", user?.role ?? "nurse");
   }, [store, user]);
 
+  const handleProceedToSummary = useCallback(async () => {
+    try {
+      if (store.dirty && store.sessionId) {
+        await handleSave();
+      }
+
+      const latestGuardrails = await queryClient.fetchQuery({
+        queryKey: queryKeys.readiness.byChecklist(sessionId),
+        queryFn: () => apiClient<ReadinessState>(`/api/v1/sessions/${sessionId}/readiness`),
+        staleTime: 0,
+      });
+
+      if (latestGuardrails.status === "BLOCKED") {
+        setGuardrailError("Complete the blocker items below before opening the summary.");
+        return;
+      }
+
+      setGuardrailError(null);
+      startTransition(() => {
+        router.push(`/sessions/${sessionId}/summary`);
+      });
+    } catch {
+      setGuardrailError("Could not refresh guardrails. Save your responses and try again.");
+    }
+  }, [handleSave, queryClient, router, sessionId, store.dirty, store.sessionId]);
+
   if (error) throw error;
 
   if (isLoading || !session) {
@@ -94,6 +128,11 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   }
 
   const hasEmergency = session.isEmergency ?? false;
+  const stripStatus = guardrails?.status ?? (localReadiness.ready ? "READY" : "BLOCKED");
+  const blockers = guardrails?.blockers?.map((item) => item.label) ?? localReadiness.missingRequired;
+  const warnings = guardrails?.warnings?.map((item) => item.label) ?? [];
+  const score = guardrails?.score ?? localReadiness.score;
+  const maxScore = guardrails?.maxScore ?? localReadiness.maxScore;
 
   return (
     <ErrorBoundary>
@@ -112,10 +151,12 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
         />
 
         <ReadinessStrip
-          ready={readiness.ready}
-          score={readiness.score}
-          maxScore={readiness.maxScore}
-          missingRequired={readiness.missingRequired}
+          status={stripStatus}
+          score={score}
+          maxScore={maxScore}
+          blockers={blockers}
+          warnings={warnings}
+          overrideReason={guardrails?.overrideInfo?.reason}
         />
 
         <div className="space-y-4">
@@ -139,18 +180,28 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
         </div>
 
         <div className="flex items-center justify-between rounded-[1.5rem] border border-[hsl(var(--border)/0.84)] bg-[hsl(var(--card)/0.72)] px-5 py-4 shadow-card">
-          <p className="text-xs uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
-            {store.dirty
-              ? "Unsaved changes..."
-              : store.lastSavedAt
-                ? `Saved at ${new Date(store.lastSavedAt).toLocaleTimeString()}`
-                : ""}
-          </p>
-          <div title={readiness.ready ? undefined : "Complete all required fields to view summary"}>
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
+              {store.dirty
+                ? "Unsaved changes..."
+                : store.lastSavedAt
+                  ? `Saved at ${new Date(store.lastSavedAt).toLocaleTimeString()}`
+                  : ""}
+            </p>
+            {guardrailError ? (
+              <p className="text-sm text-[hsl(var(--destructive))]">{guardrailError}</p>
+            ) : null}
+          </div>
+          <div
+            title={
+              stripStatus === "BLOCKED"
+                ? "Resolve blocker items or record an override before viewing summary"
+                : undefined
+            }
+          >
             <Button
               variant="primary"
-              onClick={() => router.push(`/sessions/${sessionId}/summary`)}
-              disabled={!readiness.ready}
+              onClick={() => void handleProceedToSummary()}
               className="min-h-[2.75rem]"
             >
               View Summary

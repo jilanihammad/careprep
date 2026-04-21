@@ -1,8 +1,3 @@
-/**
- * Registry mapping complaint category codes to their readiness rule sets.
- * Falls back to GenericRule for unknown categories.
- */
-
 import type { ReadinessRule } from "../types/readiness.types.js";
 import { GenericRule } from "./generic.rule.js";
 import { ChestPainRule } from "./chest-pain.rule.js";
@@ -15,7 +10,6 @@ function register(rule: ReadinessRule): void {
   registry.set(rule.code, rule);
 }
 
-// Register all complaint-specific rules
 register(new ChestPainRule());
 register(new FallRule());
 register(new ShortnessOfBreathRule());

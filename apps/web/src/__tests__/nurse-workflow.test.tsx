@@ -138,23 +138,32 @@ describe("ChecklistQuestion", () => {
 // ---------------------
 describe("ReadinessStrip", () => {
   it("shows ready state", () => {
-    render(<ReadinessStrip ready={true} score={5} maxScore={5} missingRequired={[]} />);
+    render(
+      <ReadinessStrip
+        status="READY"
+        score={5}
+        maxScore={5}
+        blockers={[]}
+        warnings={[]}
+      />,
+    );
 
-    expect(screen.getByText("Ready for handoff")).toBeInTheDocument();
+    expect(screen.getByText("Ready for summary")).toBeInTheDocument();
     expect(screen.getByText("100% complete (5/5)")).toBeInTheDocument();
   });
 
   it("shows not-ready state with missing fields", () => {
     render(
       <ReadinessStrip
-        ready={false}
+        status="BLOCKED"
         score={2}
         maxScore={5}
-        missingRequired={["Allergies", "Medications"]}
+        blockers={["Allergies", "Medications"]}
+        warnings={[]}
       />,
     );
 
-    expect(screen.getByText("Not ready")).toBeInTheDocument();
+    expect(screen.getByText("Summary blocked")).toBeInTheDocument();
     expect(screen.getByText("Allergies")).toBeInTheDocument();
     expect(screen.getByText("Medications")).toBeInTheDocument();
   });

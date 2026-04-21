@@ -6,6 +6,7 @@ import type { FastifyRequest, FastifyReply } from "fastify";
 import { ValidationError } from "@careprep/shared";
 import type { ISummaryService } from "./interfaces/summary-service.interface.js";
 import { generateSummarySchema } from "./dtos/generate-summary.dto.js";
+import { SummaryGuardrailBlockedError } from "./services/summary.service.js";
 
 type SessionParams = { id: string };
 
@@ -21,12 +22,23 @@ export class SummaryController {
       throw new ValidationError("Invalid summary request", parsed.error.flatten());
     }
 
-    const result = await this.summaryService.generate({
-      sessionId: id,
-      userId: request.user.sub,
-      nurseRecommendation: parsed.data.nurseRecommendation,
-    });
-    await reply.status(201).send(result);
+    try {
+      const result = await this.summaryService.generate({
+        sessionId: id,
+        userId: request.user.sub,
+        nurseRecommendation: parsed.data.nurseRecommendation,
+      });
+      await reply.status(201).send(result);
+    } catch (error) {
+      if (error instanceof SummaryGuardrailBlockedError) {
+        await reply.status(409).send({
+          message: "Summary generation blocked by deterministic guardrails.",
+          guardrails: error.guardrails,
+        });
+        return;
+      }
+      throw error;
+    }
   }
 
   /** GET /sessions/:id/summary?version=latest|all|{n} */

@@ -12,6 +12,7 @@ export {
 export type { ApiError } from "./errors.js";
 
 export {
+  guardrailStateSchema,
   checklistSchema,
   responsesSchema,
   readinessSchema,
@@ -30,12 +31,18 @@ export type {
 export type { Patient, PatientListItem } from "./types/patient.types.js";
 export { mapQuestionType, resolveStatusAlias } from "./types/session.types.js";
 export type {
+  GuardrailState,
   AnswerType,
   ChecklistQuestion,
   ChecklistSection,
   ChecklistItem,
   ResponseValue,
   SessionResponses,
+  GuardrailStatus,
+  GuardrailFinding,
+  GuardrailProceedState,
+  GuardrailOverrideInfo,
+  GuardrailEmergencyInfo,
   ReadinessSeverity,
   ReadinessFlag,
   ReadinessState,

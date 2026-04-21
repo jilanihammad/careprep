@@ -30,7 +30,7 @@ export class ReadinessController {
 
     const result = await this.readinessService.override(id, {
       userId: request.user.sub,
-      userName: request.user.sub, // Name resolved from JWT sub
+      actorLabel: `user:${request.user.sub}`,
       reason: body.reason.trim(),
     });
     await reply.send(result);

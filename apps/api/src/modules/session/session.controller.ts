@@ -163,11 +163,19 @@ export class SessionController {
       throw new ValidationError("Invalid response data", parsed.error.flatten());
     }
 
-    const session = await this.sessionService.updateResponse(id, facilityId, {
-      questionId: parsed.data.questionId,
-      value: parsed.data.value,
-      skipped: parsed.data.skipped,
-    });
+    const session =
+      "answers" in parsed.data
+        ? await this.sessionService.updateResponse(id, facilityId, {
+            responses: parsed.data.answers as Record<
+              string,
+              { value: unknown; answeredAt: string; skipped?: boolean }
+            >,
+          })
+        : await this.sessionService.updateResponse(id, facilityId, {
+            questionId: parsed.data.questionId,
+            value: parsed.data.value,
+            skipped: parsed.data.skipped,
+          });
     await reply.send(toSessionResponse(session));
   }
 }

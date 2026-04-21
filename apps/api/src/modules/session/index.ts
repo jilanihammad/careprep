@@ -11,6 +11,7 @@ import { SessionController } from "./session.controller.js";
 import { buildSessionRoutes } from "./session.routes.js";
 import { globalEventBus } from "../../events/event-bus.js";
 import type { buildAuthenticatePlugin } from "../../plugins/authenticate.js";
+import { ReadinessService } from "../readiness/services/readiness.service.js";
 
 /**
  * Session module Fastify plugin.
@@ -45,6 +46,7 @@ export function buildSessionModule(
     const merger = new ChecklistMergerService();
     const autoPopulate = new AutoPopulateService();
     const stateMachine = new StateMachineService();
+    const readinessService = new ReadinessService(prisma, globalEventBus);
 
     // Inject llmService from app decorations if available (decorated by llmModule)
     const llmService = "llmService" in app ? app.llmService : undefined;
@@ -66,6 +68,7 @@ export function buildSessionModule(
       sessionRepo,
       stateMachine,
       checklistEngine,
+      readinessService,
       globalEventBus,
       defaultComplaintCategoryId,
     );

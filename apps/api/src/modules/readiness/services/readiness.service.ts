@@ -1,174 +1,53 @@
 /**
- * Readiness service — deterministic evaluation of session completeness.
- * No LLM calls. Checks required fields against complaint-specific rules.
- *
- * @performance p99 < 100ms — pure in-memory rule evaluation, no LLM, single DB read
+ * Readiness service — deterministic launch guardrail authority.
+ * No LLM calls. Evaluates persisted checklist + persisted responses only.
  */
 
-import type { PrismaClient } from "@careprep/db";
+import type { PrismaClient, Session, Prisma } from "@careprep/db";
 import type { IReadinessService } from "../interfaces/readiness-service.interface.js";
 import type {
   ReadinessResult,
   MissingField,
+  OverrideInfo,
   OverrideInput,
   SessionResponses,
 } from "../types/readiness.types.js";
 import { getRuleForCategory } from "../rules/readiness-rules.registry.js";
 import { NotFoundError } from "@careprep/shared";
 import type { GlobalEventBus } from "../../../events/event-bus.js";
+import type { ChecklistData, ChecklistQuestion } from "../../session/types/session.types.js";
 
-const DEBOUNCE_MS = 500;
+type GuardrailSession = Session & {
+  complaintCategory: {
+    code: string;
+  };
+};
 
 export class ReadinessService implements IReadinessService {
-  private readonly debounceTimers = new Map<string, NodeJS.Timeout>();
-
   constructor(
     private readonly prisma: PrismaClient,
     private readonly eventBus: GlobalEventBus,
   ) {}
 
-  /**
-   * Evaluate session readiness with trailing-edge debounce.
-   * Rapid successive calls for the same session within 500ms collapse
-   * into a single evaluation that fires after the last call.
-   */
   async evaluate(sessionId: string): Promise<ReadinessResult> {
-    // Clear any pending debounce timer for this session
-    const existing = this.debounceTimers.get(sessionId);
-    if (existing) clearTimeout(existing);
-
-    return new Promise<ReadinessResult>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.debounceTimers.delete(sessionId);
-        this.evaluateNow(sessionId).then(resolve, reject);
-      }, DEBOUNCE_MS);
-      this.debounceTimers.set(sessionId, timer);
-    });
-  }
-
-  private async evaluateNow(sessionId: string): Promise<ReadinessResult> {
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      include: { complaintCategory: true },
-    });
-    if (!session) throw new NotFoundError("Session", sessionId);
-
-    const categoryCode = session.complaintCategory.code;
-    const rule = getRuleForCategory(categoryCode);
-    const responses = (session.responsesJson as SessionResponses | null) ?? { answers: {} };
-    const requiredFields = rule.requiredFields();
-
-    const missingFields: MissingField[] = [];
-    let answered = 0;
-
-    for (const field of requiredFields) {
-      const answer = responses.answers[field.questionId];
-      const isAnswered = answer != null && !answer.skipped && answer.value != null;
-      if (isAnswered) {
-        answered++;
-      } else {
-        missingFields.push({
-          questionId: field.questionId,
-          label: field.label,
-          section: field.section,
-          code: "MISSING_REQUIRED_FIELD",
-        });
-      }
-    }
-
-    const maxScore = requiredFields.length;
-    const score = answered;
-    const status = missingFields.length === 0 ? "READY" : "NOT_READY";
-
-    const result: ReadinessResult = {
-      sessionId,
-      status,
-      score,
-      maxScore,
-      missingFields,
-      evaluatedAt: new Date().toISOString(),
-    };
-
-    // Persist readiness to session
-    await this.prisma.session.update({
-      where: { id: sessionId },
-      data: {
-        readinessJson: {
-          version: 1,
-          score,
-          maxScore,
-          flags: missingFields.map((f) => ({
-            type: "missing_field",
-            message: `${f.label} is required`,
-            severity: "high" as const,
-          })),
-          breakdown: {
-            [categoryCode]: {
-              score,
-              maxScore,
-              details: `${answered}/${maxScore} required fields completed`,
-            },
-          },
-        },
-      },
-    });
-
+    const session = await this.getSession(sessionId);
+    const result = this.buildGuardrails(session);
+    await this.persistGuardrails(sessionId, result);
     return result;
   }
 
   async override(sessionId: string, input: OverrideInput): Promise<ReadinessResult> {
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      include: { complaintCategory: true },
-    });
-    if (!session) throw new NotFoundError("Session", sessionId);
-
-    // First evaluate to get current state
-    const evaluation = await this.evaluate(sessionId);
-
-    const result: ReadinessResult = {
-      ...evaluation,
-      status: "OVERRIDE",
-      overrideInfo: {
-        userId: input.userId,
-        userName: input.userName,
-        reason: input.reason,
-        timestamp: new Date().toISOString(),
-      },
+    const session = await this.getSession(sessionId);
+    const overrideInfo: OverrideInfo = {
+      userId: input.userId,
+      actorLabel: input.actorLabel,
+      reason: input.reason,
+      timestamp: new Date().toISOString(),
     };
 
-    // Persist override
-    await this.prisma.session.update({
-      where: { id: sessionId },
-      data: {
-        readinessJson: {
-          version: 1,
-          score: evaluation.score,
-          maxScore: evaluation.maxScore,
-          flags: [
-            ...evaluation.missingFields.map((f) => ({
-              type: "missing_field",
-              message: `${f.label} is required`,
-              severity: "high" as const,
-            })),
-            {
-              type: "override",
-              message: `Override by ${input.userName}: ${input.reason}`,
-              severity: "medium" as const,
-            },
-          ],
-          breakdown: {
-            override: {
-              score: 1,
-              maxScore: 1,
-              details: `Nurse override at ${result.overrideInfo!.timestamp}`,
-            },
-          },
-        },
-      },
-    });
+    const result = this.buildGuardrails(session, overrideInfo);
+    await this.persistGuardrails(sessionId, result);
 
-    // Emit domain event for audit trail
     this.eventBus.emitDomainEvent({
       type: "PHI_ACCESS",
       userId: input.userId,
@@ -179,5 +58,157 @@ export class ReadinessService implements IReadinessService {
     });
 
     return result;
+  }
+
+  private async getSession(sessionId: string): Promise<GuardrailSession> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      include: { complaintCategory: true },
+    });
+    if (!session) {
+      throw new NotFoundError("Session", sessionId);
+    }
+    return session;
+  }
+
+  private buildGuardrails(session: GuardrailSession, overrideInfo?: OverrideInfo): ReadinessResult {
+    const checklist = session.checklistJson as ChecklistData | null;
+    const responses = (session.responsesJson as SessionResponses | null) ?? { answers: {} };
+    const categoryCode = session.complaintCategory.code;
+    const rule = getRuleForCategory(categoryCode);
+    const persistedOverride = this.getPersistedOverrideInfo(session.readinessJson);
+    const activeOverride = overrideInfo ?? persistedOverride;
+    const emergency = this.getEmergencyInfo(session.providerMetadata);
+
+    if (!checklist) {
+      const blocker: MissingField = {
+        code: "CHECKLIST_NOT_GENERATED",
+        message: "Generate the checklist before progressing to the summary.",
+        label: "Checklist not generated",
+        section: "Checklist",
+      };
+      return {
+        sessionId: session.id,
+        status: activeOverride ? "OVERRIDE" : "BLOCKED",
+        blockers: [blocker],
+        warnings: [],
+        proceed: {
+          summaryGeneration: activeOverride ? "allowed" : "blocked",
+        },
+        overrideInfo: activeOverride,
+        evaluatedAt: new Date().toISOString(),
+        score: 0,
+        maxScore: 0,
+        emergency,
+      };
+    }
+
+    const allQuestions = checklist.sections.flatMap((section) =>
+      section.questions.map((question) => ({ ...question, sectionTitle: section.title })),
+    );
+    const blockers = this.buildBlockers(allQuestions, responses);
+    const warnings = this.buildWarnings(rule.findWarningQuestions(allQuestions), responses);
+    const answeredRequired = checklist.sections
+      .flatMap((section) => section.questions)
+      .filter((question) => question.required)
+      .filter((question) => this.isAnswered(responses.answers[question.id])).length;
+    const totalRequired = checklist.sections
+      .flatMap((section) => section.questions)
+      .filter((question) => question.required).length;
+
+    const status = activeOverride
+      ? "OVERRIDE"
+      : blockers.length > 0
+        ? "BLOCKED"
+        : warnings.length > 0
+          ? "READY_WITH_WARNINGS"
+          : "READY";
+
+    return {
+      sessionId: session.id,
+      status,
+      blockers,
+      warnings,
+      proceed: {
+        summaryGeneration:
+          blockers.length === 0 ? "allowed" : activeOverride ? "allowed" : "requires_override",
+      },
+      overrideInfo: activeOverride,
+      evaluatedAt: new Date().toISOString(),
+      score: answeredRequired,
+      maxScore: totalRequired,
+      emergency,
+    };
+  }
+
+  private buildBlockers(
+    questions: Array<ChecklistQuestion & { sectionTitle: string }>,
+    responses: SessionResponses,
+  ): MissingField[] {
+    return questions
+      .filter((question) => question.required)
+      .filter((question) => !this.isAnswered(responses.answers[question.id]))
+      .map((question) => ({
+        code: "MISSING_REQUIRED_FIELD",
+        message: `${question.text} is required before summary generation.`,
+        label: question.text,
+        section: question.sectionTitle,
+        questionId: question.id,
+      }));
+  }
+
+  private buildWarnings(
+    questions: ChecklistQuestion[],
+    responses: SessionResponses,
+  ): MissingField[] {
+    return questions
+      .filter((question) => !question.required)
+      .filter((question) => !this.isAnswered(responses.answers[question.id]))
+      .map((question) => ({
+        code: "MISSING_RECOMMENDED_CONTEXT",
+        message: `${question.text} is recommended before provider handoff.`,
+        label: question.text,
+        section: "Recommended follow-up",
+        questionId: question.id,
+      }));
+  }
+
+  private isAnswered(answer: SessionResponses["answers"][string] | undefined): boolean {
+    return (
+      answer != null &&
+      !answer.skipped &&
+      answer.value !== null &&
+      answer.value !== undefined &&
+      answer.value !== "" &&
+      !(Array.isArray(answer.value) && answer.value.length === 0)
+    );
+  }
+
+  private getPersistedOverrideInfo(readinessJson: unknown): OverrideInfo | undefined {
+    if (!readinessJson || typeof readinessJson !== "object") {
+      return undefined;
+    }
+    const overrideInfo = (readinessJson as { overrideInfo?: OverrideInfo }).overrideInfo;
+    if (!overrideInfo) {
+      return undefined;
+    }
+    return overrideInfo;
+  }
+
+  private getEmergencyInfo(providerMetadata: unknown) {
+    const meta = (providerMetadata as Record<string, unknown> | null) ?? {};
+    return {
+      active: Boolean(meta.isEmergency),
+      protocol: typeof meta.emergencyProtocol === "string" ? meta.emergencyProtocol : null,
+    };
+  }
+
+  private async persistGuardrails(sessionId: string, result: ReadinessResult): Promise<void> {
+    await this.prisma.session.update({
+      where: { id: sessionId },
+      data: {
+        readinessJson: result as unknown as Prisma.InputJsonValue,
+      },
+    });
   }
 }

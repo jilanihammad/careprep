@@ -1,44 +1,35 @@
 /**
- * Readiness engine types — deterministic evaluation of session completeness.
+ * Readiness / guardrail engine types — deterministic launch authority for
+ * checklist progression and summary-generation eligibility.
  */
 
-export type ReadinessStatus = "NOT_READY" | "READY" | "OVERRIDE";
+import type {
+  GuardrailState,
+  GuardrailFinding,
+  GuardrailOverrideInfo,
+} from "@careprep/shared";
+import type { ChecklistQuestion } from "../../session/types/session.types.js";
 
-export interface MissingField {
-  questionId: string;
+export type ReadinessResult = GuardrailState & {
+  sessionId: string;
+};
+
+export type OverrideInfo = GuardrailOverrideInfo;
+export type MissingField = GuardrailFinding;
+
+export interface GuardrailQuestionMatcher {
+  code: string;
   label: string;
   section: string;
-  /** Machine-readable code identifying why the field is missing. */
-  code: string;
-}
-
-export interface ReadinessResult {
-  sessionId: string;
-  status: ReadinessStatus;
-  score: number;
-  maxScore: number;
-  missingFields: MissingField[];
-  evaluatedAt: string;
-  overrideInfo?: OverrideInfo;
-}
-
-export interface OverrideInfo {
-  userId: string;
-  userName: string;
-  reason: string;
-  timestamp: string;
+  textPatterns: string[];
+  message: string;
 }
 
 export interface ReadinessRule {
   readonly code: string;
   readonly label: string;
-  requiredFields(): RequiredField[];
-}
-
-export interface RequiredField {
-  questionId: string;
-  label: string;
-  section: string;
+  warningMatchers(): GuardrailQuestionMatcher[];
+  findWarningQuestions(questions: ChecklistQuestion[]): ChecklistQuestion[];
 }
 
 export interface SessionResponses {
@@ -47,6 +38,6 @@ export interface SessionResponses {
 
 export interface OverrideInput {
   userId: string;
-  userName: string;
+  actorLabel: string;
   reason: string;
 }

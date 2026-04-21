@@ -1,5 +1,12 @@
 import { useMemo } from "react";
-import type { ChecklistSection, ResponseValue, ReadinessState } from "@careprep/shared";
+import type { ChecklistSection, ResponseValue } from "@careprep/shared";
+
+interface LocalReadinessState {
+  ready: boolean;
+  score: number;
+  maxScore: number;
+  missingRequired: string[];
+}
 
 /**
  * Computes readiness client-side (deterministic, no server roundtrip).
@@ -8,14 +15,14 @@ import type { ChecklistSection, ResponseValue, ReadinessState } from "@careprep/
 export function useReadiness(
   sections: ChecklistSection[],
   responses: Record<string, ResponseValue>,
-): ReadinessState {
+): LocalReadinessState {
   return useMemo(() => {
     const allQuestions = sections.flatMap((s) => s.questions);
     const requiredQuestions = allQuestions.filter((q) => q.required);
     const totalRequired = requiredQuestions.length;
 
     if (totalRequired === 0) {
-      return { ready: true, score: 0, maxScore: 0, missingRequired: [], flags: [] };
+      return { ready: true, score: 0, maxScore: 0, missingRequired: [] };
     }
 
     const missingRequired: string[] = [];
@@ -42,7 +49,6 @@ export function useReadiness(
       score: answered,
       maxScore: totalRequired,
       missingRequired,
-      flags: [],
     };
   }, [sections, responses]);
 }

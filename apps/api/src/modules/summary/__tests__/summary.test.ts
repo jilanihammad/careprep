@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PrismaClient } from "@careprep/db";
 import { SummaryService } from "../services/summary.service.js";
+import { SummaryGuardrailBlockedError } from "../services/summary.service.js";
 import { HandoffBuilderService } from "../services/handoff-builder.service.js";
 import { buildSummaryFromResponses } from "../services/summary-builder.service.js";
 import { buildSbarFromTemplate } from "../services/sbar-template.service.js";
@@ -10,6 +11,7 @@ import type { ISummaryRepository } from "../interfaces/summary-repository.interf
 import { LLMService } from "../../llm/services/llm.service.js";
 import { SafetyService } from "../../llm/services/safety.service.js";
 import { FallbackService } from "../../llm/services/fallback.service.js";
+import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
 
 // ============================
 // Test helpers
@@ -69,6 +71,26 @@ function buildMockHandoffBuilder(): HandoffBuilderService {
       _fallbackUsed: false,
     }),
   } as unknown as HandoffBuilderService;
+}
+
+function buildMockReadinessService(
+  overrides: Partial<Awaited<ReturnType<IReadinessService["evaluate"]>>> = {},
+): IReadinessService {
+  return {
+    evaluate: vi.fn().mockResolvedValue({
+      sessionId: "sess-001",
+      status: "READY",
+      blockers: [],
+      warnings: [],
+      proceed: { summaryGeneration: "allowed" },
+      evaluatedAt: new Date().toISOString(),
+      score: 3,
+      maxScore: 3,
+      emergency: { active: false, protocol: null },
+      ...overrides,
+    }),
+    override: vi.fn(),
+  };
 }
 
 // ============================
@@ -228,12 +250,14 @@ describe("SummaryService", () => {
   let repo: ISummaryRepository;
   let handoffBuilder: HandoffBuilderService;
   let prisma: ReturnType<typeof buildMockPrisma>;
+  let readinessService: IReadinessService;
 
   beforeEach(() => {
     repo = buildMockRepo();
     handoffBuilder = buildMockHandoffBuilder();
     prisma = buildMockPrisma();
-    service = new SummaryService(repo, handoffBuilder, prisma);
+    readinessService = buildMockReadinessService();
+    service = new SummaryService(repo, handoffBuilder, prisma, readinessService);
   });
 
   it("generate creates summary and handoff", async () => {
@@ -276,7 +300,7 @@ describe("SummaryService", () => {
       ),
     } as unknown as HandoffBuilderService;
 
-    const slowService = new SummaryService(repo, slowBuilder, prisma);
+    const slowService = new SummaryService(repo, slowBuilder, prisma, readinessService);
 
     // Start first generation (will be in-flight for 50ms)
     const first = slowService.generate({ sessionId: "sess-001", userId: "user-001" });
@@ -309,7 +333,7 @@ describe("SummaryService", () => {
       }),
     } as unknown as HandoffBuilderService;
 
-    const failService = new SummaryService(repo, failingBuilder, prisma);
+    const failService = new SummaryService(repo, failingBuilder, prisma, readinessService);
     const result = await failService.generate({ sessionId: "sess-001", userId: "user-001" });
 
     expect(result.status).toBe("READY");
@@ -346,6 +370,28 @@ describe("SummaryService", () => {
       "Callback TBD",
       "Urgent callback needed",
     );
+  });
+
+  it("blocks summary generation when deterministic guardrails block progression", async () => {
+    readinessService = buildMockReadinessService({
+      status: "BLOCKED",
+      blockers: [
+        {
+          code: "MISSING_REQUIRED_FIELD",
+          message: "Blood pressure is required before summary generation.",
+          label: "Blood pressure",
+          section: "Vitals",
+          questionId: "vitals_bp",
+        },
+      ],
+      proceed: { summaryGeneration: "blocked" },
+    });
+    service = new SummaryService(repo, handoffBuilder, prisma, readinessService);
+
+    await expect(
+      service.generate({ sessionId: "sess-001", userId: "user-001" }),
+    ).rejects.toBeInstanceOf(SummaryGuardrailBlockedError);
+    expect(repo.saveSummary).not.toHaveBeenCalled();
   });
 
   it("sets GENERATING then READY lifecycle status (AC12)", async () => {

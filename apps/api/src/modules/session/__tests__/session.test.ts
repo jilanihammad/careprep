@@ -14,6 +14,7 @@ import { generateChecklistSchema } from "../dtos/generate-checklist.dto.js";
 import { updateResponseSchema } from "../dtos/update-response.dto.js";
 import type { ISessionRepository } from "../interfaces/session-repository.interface.js";
 import type { Session, SessionMode, SessionPriority, SessionStatus } from "@careprep/db";
+import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
 
 // ============================
 // Test helpers
@@ -63,6 +64,23 @@ function buildMockEventBus() {
   return { emitDomainEvent: vi.fn() };
 }
 
+function buildMockReadinessService(): IReadinessService {
+  return {
+    evaluate: vi.fn().mockResolvedValue({
+      sessionId: "sess-001",
+      status: "READY",
+      blockers: [],
+      warnings: [],
+      proceed: { summaryGeneration: "allowed" },
+      evaluatedAt: new Date().toISOString(),
+      score: 0,
+      maxScore: 0,
+      emergency: { active: false, protocol: null },
+    }),
+    override: vi.fn(),
+  };
+}
+
 function buildChecklistEngine() {
   const emergencyCheck = new EmergencyCheckService();
   const merger = new ChecklistMergerService();
@@ -78,13 +96,22 @@ describe("SessionService", () => {
   let repo: ISessionRepository;
   let stateMachine: StateMachineService;
   let eventBus: ReturnType<typeof buildMockEventBus>;
+  let readinessService: IReadinessService;
 
   beforeEach(() => {
     repo = buildMockRepo();
     stateMachine = new StateMachineService();
     eventBus = buildMockEventBus();
+    readinessService = buildMockReadinessService();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, eventBus, "cat-001");
+    service = new SessionService(
+      repo,
+      stateMachine,
+      engine,
+      readinessService,
+      eventBus,
+      "cat-001",
+    );
   });
 
   it("creates a session and returns output", async () => {
@@ -198,12 +225,14 @@ describe("isValidTransition", () => {
 describe("SessionService — status transitions", () => {
   let service: SessionService;
   let repo: ISessionRepository;
+  let readinessService: IReadinessService;
 
   beforeEach(() => {
     repo = buildMockRepo();
+    readinessService = buildMockReadinessService();
     const stateMachine = new StateMachineService();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
+    service = new SessionService(repo, stateMachine, engine, readinessService, null, "cat-001");
   });
 
   it("transitions IN_PROGRESS → READY", async () => {
@@ -515,12 +544,14 @@ describe("ChecklistEngineService — emergency handling", () => {
 describe("SessionService — listByPatient", () => {
   let service: SessionService;
   let repo: ISessionRepository;
+  let readinessService: IReadinessService;
 
   beforeEach(() => {
     repo = buildMockRepo();
+    readinessService = buildMockReadinessService();
     const stateMachine = new StateMachineService();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
+    service = new SessionService(repo, stateMachine, engine, readinessService, null, "cat-001");
   });
 
   it("returns all sessions for a patient when no status filter", async () => {
@@ -566,12 +597,14 @@ describe("SessionService — listByPatient", () => {
 describe("SessionService — listByFacility", () => {
   let service: SessionService;
   let repo: ISessionRepository;
+  let readinessService: IReadinessService;
 
   beforeEach(() => {
     repo = buildMockRepo();
+    readinessService = buildMockReadinessService();
     const stateMachine = new StateMachineService();
     const engine = buildChecklistEngine();
-    service = new SessionService(repo, stateMachine, engine, null, "cat-001");
+    service = new SessionService(repo, stateMachine, engine, readinessService, null, "cat-001");
   });
 
   it("returns all sessions for a facility", async () => {

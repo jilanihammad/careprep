@@ -16,9 +16,10 @@ export interface SelectComplaintInput {
 }
 
 export interface UpdateResponseInput {
-  questionId: string;
-  value: unknown;
+  questionId?: string;
+  value?: unknown;
   skipped?: boolean;
+  responses?: Record<string, { value: unknown; answeredAt: string; skipped?: boolean }>;
 }
 
 export interface ListByPatientOptions {

@@ -49,6 +49,32 @@ export interface SessionResponses {
   answers: Record<string, ResponseValue>;
 }
 
+export type GuardrailStatus = "READY" | "READY_WITH_WARNINGS" | "BLOCKED" | "OVERRIDE";
+
+export interface GuardrailFinding {
+  code: string;
+  message: string;
+  label: string;
+  section: string;
+  questionId?: string;
+}
+
+export interface GuardrailProceedState {
+  summaryGeneration: "allowed" | "requires_override" | "blocked";
+}
+
+export interface GuardrailOverrideInfo {
+  userId: string;
+  actorLabel: string;
+  reason: string;
+  timestamp: string;
+}
+
+export interface GuardrailEmergencyInfo {
+  active: boolean;
+  protocol: string | null;
+}
+
 export type ReadinessSeverity = "low" | "medium" | "high" | "critical";
 
 export interface ReadinessFlag {
@@ -57,12 +83,28 @@ export interface ReadinessFlag {
   severity: ReadinessSeverity;
 }
 
-export interface ReadinessState {
-  ready: boolean;
+export interface GuardrailState {
+  status?: GuardrailStatus;
+  blockers?: GuardrailFinding[];
+  warnings?: GuardrailFinding[];
+  proceed?: GuardrailProceedState;
+  overrideInfo?: GuardrailOverrideInfo;
+  evaluatedAt?: string;
   score: number;
   maxScore: number;
-  missingRequired: string[];
-  flags: ReadinessFlag[];
+  emergency?: GuardrailEmergencyInfo;
+}
+
+export interface ReadinessState extends Partial<GuardrailState> {
+  /**
+   * Legacy fields kept temporarily so existing mock/local preview code and
+   * older UI tests can coexist during the guardrail migration.
+   */
+  score: number;
+  maxScore: number;
+  ready?: boolean;
+  missingRequired?: string[];
+  flags?: ReadinessFlag[];
 }
 
 /** Canonical session statuses — matches Prisma SessionStatus enum. */

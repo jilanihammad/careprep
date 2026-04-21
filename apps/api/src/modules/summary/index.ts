@@ -13,6 +13,8 @@ import { SummaryController } from "./summary.controller.js";
 import { buildSummaryRoutes } from "./summary.routes.js";
 import type { buildAuthenticatePlugin } from "../../plugins/authenticate.js";
 import type { LLMService } from "../llm/services/llm.service.js";
+import { ReadinessService } from "../readiness/services/readiness.service.js";
+import { globalEventBus } from "../../events/event-bus.js";
 
 export function buildSummaryModule(
   authenticatePlugin: ReturnType<typeof buildAuthenticatePlugin>,
@@ -22,7 +24,8 @@ export function buildSummaryModule(
     // --- DI Wiring (ONLY place services are instantiated) ---
     const summaryRepo = new SummaryRepository(prisma);
     const handoffBuilder = new HandoffBuilderService(llmService);
-    const summaryService = new SummaryService(summaryRepo, handoffBuilder, prisma);
+    const readinessService = new ReadinessService(prisma, globalEventBus);
+    const summaryService = new SummaryService(summaryRepo, handoffBuilder, prisma, readinessService);
     const controller = new SummaryController(summaryService);
 
     // Routes

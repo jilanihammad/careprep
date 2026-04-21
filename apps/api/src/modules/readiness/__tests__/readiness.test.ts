@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PrismaClient } from "@careprep/db";
 import { ReadinessService } from "../services/readiness.service.js";
 import { GenericRule } from "../rules/generic.rule.js";
@@ -8,15 +8,100 @@ import { ShortnessOfBreathRule } from "../rules/shortness-of-breath.rule.js";
 import { getRuleForCategory, listRegisteredRules } from "../rules/readiness-rules.registry.js";
 import type { GlobalEventBus } from "../../../events/event-bus.js";
 
-// ============================
-// Test helpers
-// ============================
+function makeChecklist(
+  category: "GENERIC" | "CHEST_PAIN" | "FALL" | "SHORTNESS_OF_BREATH" = "GENERIC",
+) {
+  if (category === "CHEST_PAIN") {
+    return {
+      schema_version: 1,
+      generatedAt: new Date().toISOString(),
+      source: "deterministic" as const,
+      sections: [
+        {
+          id: "assessment",
+          title: "Assessment",
+          questions: [
+            { id: "q-chest-onset", text: "When did the chest pain start?", type: "TIMESTAMP", required: true, source: "required" as const },
+            { id: "q-chest-severity", text: "Pain severity (0-10 scale)?", type: "NUMERIC", required: true, source: "required" as const },
+            { id: "q-chest-radiating", text: "Is the pain radiating to the arm, jaw, or back?", type: "YES_NO", required: false, source: "llm" as const },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (category === "FALL") {
+    return {
+      schema_version: 1,
+      generatedAt: new Date().toISOString(),
+      source: "deterministic" as const,
+      sections: [
+        {
+          id: "fall",
+          title: "Fall Assessment",
+          questions: [
+            { id: "q-fall-witnessed", text: "Was the fall witnessed?", type: "YES_NO", required: true, source: "required" as const },
+            { id: "q-fall-head", text: "Did the resident hit their head?", type: "YES_NO", required: true, source: "required" as const },
+            { id: "q-fall-mechanism", text: "Describe mechanism of fall", type: "FREE_TEXT", required: false, source: "llm" as const },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (category === "SHORTNESS_OF_BREATH") {
+    return {
+      schema_version: 1,
+      generatedAt: new Date().toISOString(),
+      source: "deterministic" as const,
+      sections: [
+        {
+          id: "sob",
+          title: "Respiratory",
+          questions: [
+            { id: "q-sob-onset", text: "When did the shortness of breath begin?", type: "TIMESTAMP", required: true, source: "required" as const },
+            { id: "q-sob-spo2", text: "Current oxygen saturation (SpO2)?", type: "NUMERIC", required: true, source: "required" as const },
+            { id: "q-sob-exertion", text: "Is the dyspnea worse with exertion or at rest?", type: "FREE_TEXT", required: false, source: "llm" as const },
+          ],
+        },
+      ],
+    };
+  }
+
+  return {
+    schema_version: 1,
+    generatedAt: new Date().toISOString(),
+    source: "deterministic" as const,
+    sections: [
+      {
+        id: "generic",
+        title: "General",
+        questions: [
+          { id: "q-generic-primary", text: "Describe the primary concern", type: "FREE_TEXT", required: true, source: "required" as const },
+          { id: "q-generic-onset", text: "When did the issue begin?", type: "TIMESTAMP", required: true, source: "required" as const },
+          { id: "q-generic-history", text: "Any relevant recent history or context?", type: "FREE_TEXT", required: false, source: "llm" as const },
+        ],
+      },
+    ],
+  };
+}
+
+function makeAnswers(keys: string[]) {
+  const answers: Record<string, { value: string; answeredAt: string }> = {};
+  for (const key of keys) {
+    answers[key] = { value: "yes", answeredAt: new Date().toISOString() };
+  }
+  return { answers };
+}
 
 function buildMockPrisma(sessionOverrides: Record<string, unknown> = {}) {
   const defaultSession = {
     id: "sess-001",
     complaintCategory: { code: "GENERIC", label: "Generic" },
+    checklistJson: makeChecklist("GENERIC"),
     responsesJson: { answers: {} },
+    readinessJson: null,
+    providerMetadata: {},
     ...sessionOverrides,
   };
 
@@ -35,219 +120,149 @@ function buildMockEventBus(): GlobalEventBus {
   } as unknown as GlobalEventBus;
 }
 
-function makeAnswers(keys: string[]): {
-  answers: Record<string, { value: string; answeredAt: string }>;
-} {
-  const answers: Record<string, { value: string; answeredAt: string }> = {};
-  for (const k of keys) {
-    answers[k] = { value: "yes", answeredAt: new Date().toISOString() };
-  }
-  return { answers };
-}
-
-// ============================
-// Rule Unit Tests
-// ============================
-describe("Readiness Rules", () => {
-  it("generic rule requires patient ID, complaint, and basic vitals", () => {
-    const rule = new GenericRule();
-    const fields = rule.requiredFields();
-    expect(fields.length).toBe(5);
-    expect(fields.map((f) => f.questionId)).toContain("patient_id");
-    expect(fields.map((f) => f.questionId)).toContain("chief_complaint");
-    expect(fields.map((f) => f.questionId)).toContain("vitals_bp");
-  });
-
-  it("chest pain rule requires vitals, meds, allergies, pain assessment", () => {
-    const rule = new ChestPainRule();
-    const fields = rule.requiredFields();
-    expect(fields.map((f) => f.questionId)).toContain("medications_current");
-    expect(fields.map((f) => f.questionId)).toContain("allergies_list");
-    expect(fields.map((f) => f.questionId)).toContain("pain_severity");
-    expect(fields.map((f) => f.questionId)).toContain("vitals_spo2");
-  });
-
-  it("fall rule requires neuro check and injury assessment", () => {
-    const rule = new FallRule();
-    const fields = rule.requiredFields();
-    expect(fields.map((f) => f.questionId)).toContain("neuro_gcs");
-    expect(fields.map((f) => f.questionId)).toContain("injury_location");
-    expect(fields.map((f) => f.questionId)).toContain("fall_witnessed");
-  });
-
-  it("shortness of breath rule requires SpO2, breath sounds, onset", () => {
-    const rule = new ShortnessOfBreathRule();
-    const fields = rule.requiredFields();
-    expect(fields.map((f) => f.questionId)).toContain("vitals_spo2");
-    expect(fields.map((f) => f.questionId)).toContain("breath_sounds");
-    expect(fields.map((f) => f.questionId)).toContain("sob_onset");
-  });
-});
-
-// ============================
-// Registry Tests
-// ============================
 describe("Readiness Rules Registry", () => {
   it("returns specific rule for registered category", () => {
-    const rule = getRuleForCategory("CHEST_PAIN");
-    expect(rule.code).toBe("CHEST_PAIN");
+    expect(getRuleForCategory("CHEST_PAIN").code).toBe("CHEST_PAIN");
   });
 
   it("falls back to generic rule for unknown category", () => {
-    const rule = getRuleForCategory("UNKNOWN_CATEGORY");
-    expect(rule.code).toBe("GENERIC");
+    expect(getRuleForCategory("UNKNOWN_CATEGORY").code).toBe("GENERIC");
   });
 
-  it("lists all registered rules", () => {
-    const rules = listRegisteredRules();
-    expect(rules).toContain("CHEST_PAIN");
-    expect(rules).toContain("FALL");
-    expect(rules).toContain("SHORTNESS_OF_BREATH");
+  it("lists registered launch rules", () => {
+    expect(listRegisteredRules()).toEqual(
+      expect.arrayContaining(["CHEST_PAIN", "FALL", "SHORTNESS_OF_BREATH"]),
+    );
+  });
+
+  it("exposes warning matchers for launch categories", () => {
+    expect(new GenericRule().warningMatchers()).not.toHaveLength(0);
+    expect(new ChestPainRule().warningMatchers()).not.toHaveLength(0);
+    expect(new FallRule().warningMatchers()).not.toHaveLength(0);
+    expect(new ShortnessOfBreathRule().warningMatchers()).not.toHaveLength(0);
   });
 });
 
-// ============================
-// ReadinessService Tests
-// ============================
 describe("ReadinessService", () => {
   let service: ReadinessService;
   let prisma: ReturnType<typeof buildMockPrisma>;
   let eventBus: GlobalEventBus;
 
   beforeEach(() => {
-    vi.useFakeTimers();
     prisma = buildMockPrisma();
     eventBus = buildMockEventBus();
     service = new ReadinessService(prisma, eventBus);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  /** Helper: evaluate with debounce — advances timers then awaits result. */
-  function evaluateWithDebounce(svc: ReadinessService, sessionId: string) {
-    const promise = svc.evaluate(sessionId);
-    vi.advanceTimersByTime(500);
-    return promise;
-  }
-
-  it("returns READY when all required fields are answered", async () => {
-    const genericFields = new GenericRule().requiredFields().map((f) => f.questionId);
-    const answers = makeAnswers(genericFields);
-    prisma = buildMockPrisma({ responsesJson: answers });
-    service = new ReadinessService(prisma, eventBus);
-
-    const result = await evaluateWithDebounce(service, "sess-001");
-
-    expect(result.status).toBe("READY");
-    expect(result.missingFields).toHaveLength(0);
-    expect(result.score).toBe(result.maxScore);
-  });
-
-  it("returns NOT_READY with missing fields when incomplete", async () => {
-    // Only answer 2 of 5 required fields
-    const answers = makeAnswers(["patient_id", "chief_complaint"]);
-    prisma = buildMockPrisma({ responsesJson: answers });
-    service = new ReadinessService(prisma, eventBus);
-
-    const result = await evaluateWithDebounce(service, "sess-001");
-
-    expect(result.status).toBe("NOT_READY");
-    expect(result.missingFields.length).toBeGreaterThan(0);
-    expect(result.score).toBeLessThan(result.maxScore);
-    expect(result.missingFields.map((f) => f.questionId)).toContain("vitals_bp");
-  });
-
-  it("missing fields include code field (AC5)", async () => {
-    const answers = makeAnswers(["patient_id"]);
-    prisma = buildMockPrisma({ responsesJson: answers });
-    service = new ReadinessService(prisma, eventBus);
-
-    const result = await evaluateWithDebounce(service, "sess-001");
-
-    expect(result.missingFields.length).toBeGreaterThan(0);
-    for (const f of result.missingFields) {
-      expect(f.code).toBe("MISSING_REQUIRED_FIELD");
-    }
-  });
-
-  it("debounce collapses rapid calls into one evaluation (AC14)", async () => {
-    const genericFields = new GenericRule().requiredFields().map((f) => f.questionId);
-    const answers = makeAnswers(genericFields);
-    prisma = buildMockPrisma({ responsesJson: answers });
-    service = new ReadinessService(prisma, eventBus);
-
-    // Fire 3 rapid evaluations — only the last should execute
-    service.evaluate("sess-001");
-    service.evaluate("sess-001");
-    const lastPromise = service.evaluate("sess-001");
-
-    vi.advanceTimersByTime(500);
-    const result = await lastPromise;
-
-    expect(result.status).toBe("READY");
-    // Only one actual DB call should have been made (debounced)
-    expect(prisma.session.findUnique).toHaveBeenCalledTimes(1);
-  });
-
-  it("override returns OVERRIDE status with override info", async () => {
-    prisma = buildMockPrisma({ responsesJson: makeAnswers(["patient_id"]) });
-    service = new ReadinessService(prisma, eventBus);
-
-    const overridePromise = service.override("sess-001", {
-      userId: "nurse-001",
-      userName: "Jane Doe RN",
-      reason: "Patient in acute distress, proceeding per clinical judgment",
+  it("returns READY when all required persisted checklist questions are answered", async () => {
+    prisma = buildMockPrisma({
+      checklistJson: makeChecklist("GENERIC"),
+      responsesJson: makeAnswers(["q-generic-primary", "q-generic-onset"]),
     });
-    await vi.advanceTimersByTimeAsync(500);
-    const result = await overridePromise;
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.evaluate("sess-001");
+
+    expect(result.status).toBe("READY_WITH_WARNINGS");
+    expect(result.blockers).toHaveLength(0);
+    expect(result.score).toBe(2);
+    expect(result.maxScore).toBe(2);
+  });
+
+  it("returns BLOCKED with blocker findings when required checklist questions are missing", async () => {
+    prisma = buildMockPrisma({
+      checklistJson: makeChecklist("GENERIC"),
+      responsesJson: makeAnswers(["q-generic-primary"]),
+    });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.evaluate("sess-001");
+
+    expect(result.status).toBe("BLOCKED");
+    expect(result.blockers).toHaveLength(1);
+    expect(result.blockers?.[0]?.code).toBe("MISSING_REQUIRED_FIELD");
+    expect(result.proceed?.summaryGeneration).toBe("requires_override");
+  });
+
+  it("classifies missing recommended chest pain context as warnings", async () => {
+    prisma = buildMockPrisma({
+      complaintCategory: { code: "CHEST_PAIN", label: "Chest Pain" },
+      checklistJson: makeChecklist("CHEST_PAIN"),
+      responsesJson: makeAnswers(["q-chest-onset", "q-chest-severity"]),
+    });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.evaluate("sess-001");
+
+    expect(result.status).toBe("READY_WITH_WARNINGS");
+    expect(result.blockers).toHaveLength(0);
+    expect(result.warnings?.map((item) => item.label)).toContain(
+      "Is the pain radiating to the arm, jaw, or back?",
+    );
+  });
+
+  it("supports override while preserving blocker findings", async () => {
+    prisma = buildMockPrisma({
+      checklistJson: makeChecklist("FALL"),
+      responsesJson: makeAnswers(["q-fall-witnessed"]),
+    });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.override("sess-001", {
+      userId: "nurse-001",
+      actorLabel: "Jane Doe RN",
+      reason: "Urgent provider callback requested",
+    });
 
     expect(result.status).toBe("OVERRIDE");
-    expect(result.overrideInfo).toBeDefined();
-    expect(result.overrideInfo!.userId).toBe("nurse-001");
-    expect(result.overrideInfo!.reason).toContain("acute distress");
+    expect(result.blockers?.length).toBeGreaterThan(0);
+    expect(result.overrideInfo?.userId).toBe("nurse-001");
+    expect(result.proceed?.summaryGeneration).toBe("allowed");
     expect(eventBus.emitDomainEvent).toHaveBeenCalledWith(
       expect.objectContaining({ type: "PHI_ACCESS", action: "readiness_override" }),
     );
   });
 
-  it("throws NotFoundError for non-existent session", async () => {
-    vi.mocked(prisma.session.findUnique).mockResolvedValue(null);
-
-    const promise = service.evaluate("nonexistent");
-    vi.advanceTimersByTime(500);
-    await expect(promise).rejects.toThrow("not found");
-  });
-
-  it("handles skipped answers as unanswered", async () => {
-    const answers = {
-      answers: {
-        patient_id: { value: "yes", answeredAt: new Date().toISOString() },
-        chief_complaint: { value: "pain", answeredAt: new Date().toISOString(), skipped: true },
-      },
-    };
-    prisma = buildMockPrisma({ responsesJson: answers });
-    service = new ReadinessService(prisma, eventBus);
-
-    const result = await evaluateWithDebounce(service, "sess-001");
-
-    expect(result.status).toBe("NOT_READY");
-    expect(result.missingFields.map((f) => f.questionId)).toContain("chief_complaint");
-  });
-
-  it("evaluates chest pain rule for CHEST_PAIN category", async () => {
-    const chestPainFields = new ChestPainRule().requiredFields().map((f) => f.questionId);
-    const answers = makeAnswers(chestPainFields);
+  it("preserves emergency state alongside blockers and warnings", async () => {
     prisma = buildMockPrisma({
-      complaintCategory: { code: "CHEST_PAIN", label: "Chest Pain" },
-      responsesJson: answers,
+      complaintCategory: { code: "SHORTNESS_OF_BREATH", label: "Shortness of breath" },
+      checklistJson: makeChecklist("SHORTNESS_OF_BREATH"),
+      responsesJson: makeAnswers(["q-sob-onset"]),
+      providerMetadata: { isEmergency: true, emergencyProtocol: "Call EMS now" },
     });
     service = new ReadinessService(prisma, eventBus);
 
-    const result = await evaluateWithDebounce(service, "sess-001");
+    const result = await service.evaluate("sess-001");
 
-    expect(result.status).toBe("READY");
-    expect(result.maxScore).toBe(chestPainFields.length);
+    expect(result.status).toBe("BLOCKED");
+    expect(result.emergency?.active).toBe(true);
+    expect(result.emergency?.protocol).toBe("Call EMS now");
+  });
+
+  it("falls back to the generic rule for unknown categories", async () => {
+    prisma = buildMockPrisma({
+      complaintCategory: { code: "UNKNOWN_CATEGORY", label: "Unknown" },
+      checklistJson: makeChecklist("GENERIC"),
+      responsesJson: makeAnswers(["q-generic-primary", "q-generic-onset"]),
+    });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.evaluate("sess-001");
+
+    expect(result.status).toBe("READY_WITH_WARNINGS");
+    expect(result.warnings?.length).toBeGreaterThan(0);
+  });
+
+  it("blocks when checklist has not been generated yet", async () => {
+    prisma = buildMockPrisma({
+      checklistJson: null,
+      responsesJson: { answers: {} },
+    });
+    service = new ReadinessService(prisma, eventBus);
+
+    const result = await service.evaluate("sess-001");
+
+    expect(result.status).toBe("BLOCKED");
+    expect(result.blockers?.[0]?.code).toBe("CHECKLIST_NOT_GENERATED");
   });
 });

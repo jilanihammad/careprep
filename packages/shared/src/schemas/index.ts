@@ -35,26 +35,39 @@ export const responsesSchema = z.object({
   ),
 });
 
-export const readinessSchema = z.object({
-  version: z.number().int().positive(),
-  score: z.number().min(0),
-  maxScore: z.number().positive(),
-  flags: z.array(
-    z.object({
-      type: z.string(),
-      message: z.string(),
-      severity: z.enum(["low", "medium", "high", "critical"]),
-    }),
-  ),
-  breakdown: z.record(
-    z.string(),
-    z.object({
-      score: z.number().min(0),
-      maxScore: z.number().positive(),
-      details: z.string().optional(),
-    }),
-  ),
+const guardrailFindingSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  label: z.string(),
+  section: z.string(),
+  questionId: z.string().optional(),
 });
+
+export const guardrailStateSchema = z.object({
+  status: z.enum(["READY", "READY_WITH_WARNINGS", "BLOCKED", "OVERRIDE"]),
+  blockers: z.array(guardrailFindingSchema),
+  warnings: z.array(guardrailFindingSchema),
+  proceed: z.object({
+    summaryGeneration: z.enum(["allowed", "requires_override", "blocked"]),
+  }),
+  overrideInfo: z
+    .object({
+      userId: z.string(),
+      actorLabel: z.string(),
+      reason: z.string(),
+      timestamp: z.string(),
+    })
+    .optional(),
+  evaluatedAt: z.string(),
+  score: z.number().min(0),
+  maxScore: z.number().min(0),
+  emergency: z.object({
+    active: z.boolean(),
+    protocol: z.string().nullable(),
+  }),
+});
+
+export const readinessSchema = guardrailStateSchema;
 
 // ---------------------
 // Organization settings

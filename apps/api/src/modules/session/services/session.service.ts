@@ -10,6 +10,7 @@ import type {
 import type { ISessionRepository } from "../interfaces/session-repository.interface.js";
 import type { IChecklistEngine } from "../interfaces/checklist-engine.interface.js";
 import type { StateMachineService } from "./state-machine.service.js";
+import type { IReadinessService } from "../../readiness/interfaces/readiness-service.interface.js";
 import type {
   SessionOutput,
   ChecklistData,
@@ -28,6 +29,7 @@ export class SessionService implements ISessionService {
     private readonly repo: ISessionRepository,
     private readonly stateMachine: StateMachineService,
     private readonly checklistEngine: IChecklistEngine,
+    private readonly readinessService: IReadinessService,
     private readonly eventBus: EventEmitter | null,
     private readonly defaultComplaintCategoryId?: string,
   ) {}
@@ -127,7 +129,7 @@ export class SessionService implements ISessionService {
       this.getVersion(session),
     );
     this.emitAuditEvent("SESSION_COMPLAINT_SELECTED", updated);
-    return this.toOutput(updated);
+    return this.refreshWithGuardrails(updated, facilityId);
   }
 
   async generateChecklist(
@@ -179,7 +181,7 @@ export class SessionService implements ISessionService {
       this.getVersion(session),
     );
     this.emitAuditEvent("SESSION_CHECKLIST_GENERATED", updated);
-    return this.toOutput(updated);
+    return this.refreshWithGuardrails(updated, facilityId);
   }
 
   async updateResponse(
@@ -193,21 +195,43 @@ export class SessionService implements ISessionService {
     const checklist = session.checklistJson as ChecklistData | null;
     if (!checklist) throw new ValidationError("No checklist generated yet");
 
-    const question = this.findQuestion(checklist, input.questionId);
-    if (!question) throw new ValidationError(`Question ${input.questionId} not found in checklist`);
-
-    const error = validateResponse(question, input.value, input.skipped);
-    if (error) throw new ValidationError(error);
-
     const responses = (session.responsesJson as unknown as ResponsesData) ?? {
       schema_version: 1,
       answers: {},
     };
-    responses.answers[input.questionId] = {
-      value: input.value,
-      answeredAt: new Date().toISOString(),
-      skipped: input.skipped,
-    };
+
+    if (input.responses) {
+      for (const [questionId, answer] of Object.entries(input.responses)) {
+        const question = this.findQuestion(checklist, questionId);
+        if (!question) throw new ValidationError(`Question ${questionId} not found in checklist`);
+        const error = validateResponse(question, answer.value, answer.skipped);
+        if (error) throw new ValidationError(error);
+      }
+      const answeredAt = new Date().toISOString();
+      responses.answers = Object.fromEntries(
+        Object.entries(input.responses).map(([questionId, answer]) => [
+          questionId,
+          {
+            value: answer.value,
+            answeredAt,
+            skipped: answer.skipped,
+          },
+        ]),
+      );
+    } else {
+      if (!input.questionId) throw new ValidationError("Question ID is required");
+      const question = this.findQuestion(checklist, input.questionId);
+      if (!question) throw new ValidationError(`Question ${input.questionId} not found in checklist`);
+
+      const error = validateResponse(question, input.value, input.skipped);
+      if (error) throw new ValidationError(error);
+
+      responses.answers[input.questionId] = {
+        value: input.value,
+        answeredAt: new Date().toISOString(),
+        skipped: input.skipped,
+      };
+    }
 
     const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
     const updated = await this.repo.update(
@@ -223,7 +247,7 @@ export class SessionService implements ISessionService {
       this.getVersion(session),
     );
     this.emitAuditEvent("SESSION_RESPONSE_UPDATED", updated);
-    return this.toOutput(updated);
+    return this.refreshWithGuardrails(updated, facilityId);
   }
 
   async updateStatus(id: string, facilityId: string, status: string): Promise<SessionOutput> {
@@ -300,6 +324,19 @@ export class SessionService implements ISessionService {
       updatedAt: session.updatedAt,
       completedAt: session.completedAt,
     };
+  }
+
+  private async refreshWithGuardrails(session: Session, facilityId: string): Promise<SessionOutput> {
+    try {
+      await this.readinessService.evaluate(session.id);
+      const refreshed = await this.repo.findById(session.id, facilityId);
+      if (!refreshed) {
+        throw new NotFoundError("Session", session.id);
+      }
+      return this.toOutput(refreshed);
+    } catch {
+      return this.toOutput(session);
+    }
   }
 
   private emitAuditEvent(action: string, session: Session): void {
