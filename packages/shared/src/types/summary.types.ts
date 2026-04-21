@@ -1,4 +1,10 @@
 import type {
+  AiArtifactType,
+  AiOutcome,
+  AiFallbackReason,
+  AiProviderState,
+} from "./ai.types.js";
+import type {
   GuardrailEmergencyInfo,
   GuardrailFinding,
   GuardrailOverrideInfo,
@@ -90,13 +96,16 @@ export interface SummaryClinicianAuthored {
 }
 
 export interface SummaryArtifactProvenance {
+  artifactType: Exclude<AiArtifactType, "checklist_augmentation">;
   state: SummaryArtifactState;
   source: SummaryContentSource;
+  outcome: AiOutcome;
   fallbackUsed: boolean;
-  fallbackReason: string | null;
+  fallbackReason: AiFallbackReason | null;
 }
 
 export interface SummaryProvenance {
+  artifactType: "clinical_synthesis";
   version: number;
   generatedAt: string | null;
   updatedAt: string | null;
@@ -104,11 +113,15 @@ export interface SummaryProvenance {
   model: string | null;
   promptId: string | null;
   promptVersion: number | null;
-  providerState: string | null;
+  providerState: AiProviderState | null;
   latencyMs: number | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
   cacheHit: boolean;
+  outcome: AiOutcome;
   fallbackUsed: boolean;
-  fallbackReason: string | null;
+  fallbackReason: AiFallbackReason | null;
   artifactStates: {
     clinicalSynthesis: SummaryArtifactProvenance;
     sbar: SummaryArtifactProvenance;

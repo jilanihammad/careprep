@@ -111,16 +111,26 @@ describe("responsesSchema", () => {
 
 describe("readinessSchema", () => {
   const validReadiness = {
-    version: 1,
+    status: "READY_WITH_WARNINGS" as const,
+    blockers: [],
+    warnings: [
+      {
+        code: "MISSING_OPTIONAL_CONTEXT",
+        message: "Baseline oxygen flow is recommended.",
+        label: "Baseline oxygen flow",
+        section: "Respiratory",
+        questionId: "oxygen-flow",
+      },
+    ],
+    proceed: {
+      summaryGeneration: "allowed" as const,
+    },
+    evaluatedAt: "2026-04-21T18:00:00.000Z",
     score: 85,
     maxScore: 100,
-    flags: [
-      { type: "missing_data", message: "Allergies not confirmed", severity: "medium" as const },
-    ],
-    breakdown: {
-      vitals: { score: 30, maxScore: 30 },
-      history: { score: 20, maxScore: 30, details: "Partial history collected" },
-      medications: { score: 35, maxScore: 40 },
+    emergency: {
+      active: false,
+      protocol: null,
     },
   };
 
@@ -131,11 +141,27 @@ describe("readinessSchema", () => {
 
   it("accepts readiness with empty flags and breakdown", () => {
     const result = readinessSchema.safeParse({
-      version: 1,
+      status: "BLOCKED",
+      blockers: [
+        {
+          code: "MISSING_REQUIRED_FIELD",
+          message: "Current vitals are required.",
+          label: "Current vitals",
+          section: "Assessment",
+          questionId: "vitals",
+        },
+      ],
+      warnings: [],
+      proceed: {
+        summaryGeneration: "blocked",
+      },
+      evaluatedAt: "2026-04-21T18:05:00.000Z",
       score: 0,
       maxScore: 100,
-      flags: [],
-      breakdown: {},
+      emergency: {
+        active: false,
+        protocol: null,
+      },
     });
     expect(result.success).toBe(true);
   });
@@ -146,10 +172,10 @@ describe("readinessSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects invalid severity in flags", () => {
+  it("rejects invalid readiness status", () => {
     const bad = {
       ...validReadiness,
-      flags: [{ type: "test", message: "msg", severity: "extreme" }],
+      status: "CRITICAL",
     };
     const result = readinessSchema.safeParse(bad);
     expect(result.success).toBe(false);
@@ -221,11 +247,30 @@ describe("organizationSettingsSchema", () => {
 
 describe("providerMetadataSchema", () => {
   const validMetadata = {
-    model: "gpt-4o",
-    promptTokens: 1500,
-    completionTokens: 800,
-    latencyMs: 2340,
-    provider: "openai",
+    version: 1,
+    idempotencyKey: "session-001",
+    isEmergency: false,
+    emergencyProtocol: null,
+    lastActiveAt: "2026-04-21T18:00:00.000Z",
+    aiChecklist: {
+      artifactType: "checklist_augmentation" as const,
+      aiSuggestionsPresent: true,
+      aiSuggestionCount: 2,
+      outcome: "success" as const,
+      fallbackUsed: false,
+      fallbackReason: null,
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      promptId: "generate-checklist",
+      promptVersion: 1,
+      generatedAt: "2026-04-21T18:00:00.000Z",
+      latencyMs: 2340,
+      promptTokens: 1500,
+      completionTokens: 800,
+      totalTokens: 2300,
+      providerState: "available" as const,
+      cacheHit: false,
+    },
   };
 
   it("accepts valid provider metadata", () => {
@@ -233,33 +278,45 @@ describe("providerMetadataSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts zero tokens", () => {
+  it("accepts backward-compatible mirrored fields via passthrough", () => {
     const result = providerMetadataSchema.safeParse({
       ...validMetadata,
+      model: "legacy-openai",
       promptTokens: 0,
       completionTokens: 0,
     });
     expect(result.success).toBe(true);
   });
 
-  it("rejects negative promptTokens", () => {
-    const bad = { ...validMetadata, promptTokens: -1 };
+  it("rejects negative nested promptTokens", () => {
+    const bad = {
+      ...validMetadata,
+      aiChecklist: {
+        ...validMetadata.aiChecklist,
+        promptTokens: -1,
+      },
+    };
     const result = providerMetadataSchema.safeParse(bad);
     expect(result.success).toBe(false);
   });
 
-  it("rejects missing model", () => {
-    const { model: _, ...bad } = validMetadata;
-    void _;
+  it("rejects invalid aiChecklist artifact type", () => {
+    const bad = {
+      ...validMetadata,
+      aiChecklist: {
+        ...validMetadata.aiChecklist,
+        artifactType: "summary" as const,
+      },
+    };
     const result = providerMetadataSchema.safeParse(bad);
     expect(result.success).toBe(false);
   });
 
-  it("rejects missing provider", () => {
-    const { provider: _, ...bad } = validMetadata;
+  it("accepts provider metadata without aiChecklist", () => {
+    const { aiChecklist: _, ...metadataWithoutAiChecklist } = validMetadata;
     void _;
-    const result = providerMetadataSchema.safeParse(bad);
-    expect(result.success).toBe(false);
+    const result = providerMetadataSchema.safeParse(metadataWithoutAiChecklist);
+    expect(result.success).toBe(true);
   });
 });
 
@@ -300,7 +357,27 @@ describe("JSONB validation middleware", () => {
   });
 
   it("catches invalid providerMetadata before it reaches DB", () => {
-    const badMeta = { model: 123, promptTokens: "many" };
+    const badMeta = {
+      aiChecklist: {
+        artifactType: "checklist_augmentation",
+        aiSuggestionsPresent: false,
+        aiSuggestionCount: 0,
+        outcome: "success",
+        fallbackUsed: false,
+        fallbackReason: null,
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        promptId: "generate-checklist",
+        promptVersion: 1,
+        generatedAt: "2026-04-21T18:00:00.000Z",
+        latencyMs: 120,
+        promptTokens: "many",
+        completionTokens: 20,
+        totalTokens: 140,
+        providerState: "available",
+        cacheHit: false,
+      },
+    };
     const result = providerMetadataSchema.safeParse(badMeta);
     expect(result.success).toBe(false);
   });

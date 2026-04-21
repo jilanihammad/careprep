@@ -4,11 +4,13 @@ import { useEffect, useCallback, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { AiTrustNotice } from "@/components/ai-trust-notice";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useAutosave } from "@/hooks/use-autosave";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAuth } from "@/providers/auth-provider";
+import { getChecklistTrustState } from "@/lib/ai-trust";
 import { ChecklistHeader } from "../components/ChecklistHeader";
 import { ChecklistSection } from "../components/ChecklistSection";
 import { EmergencyBanner } from "../components/EmergencyBanner";
@@ -128,6 +130,7 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   }
 
   const hasEmergency = session.isEmergency ?? false;
+  const checklistTrust = getChecklistTrustState(session.checklist?.runtime);
   const stripStatus = guardrails?.status ?? (localReadiness.ready ? "READY" : "BLOCKED");
   const blockers = guardrails?.blockers?.map((item) => item.label) ?? localReadiness.missingRequired;
   const warnings = guardrails?.warnings?.map((item) => item.label) ?? [];
@@ -158,6 +161,14 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
           warnings={warnings}
           overrideReason={guardrails?.overrideInfo?.reason}
         />
+
+        {checklistTrust ? (
+          <AiTrustNotice
+            title={checklistTrust.title}
+            description={checklistTrust.description}
+            tone={checklistTrust.tone}
+          />
+        ) : null}
 
         <div className="space-y-4">
           {store.sections.map((section) => (

@@ -17,6 +17,10 @@ export interface LLMConfig {
     summary: boolean;
     handoff: boolean;
   };
+  controls: {
+    checklistAugmentationEnabled: boolean;
+    summarySynthesisEnabled: boolean;
+  };
   openai: {
     apiKey: string | null;
     baseUrl: string;
@@ -56,15 +60,26 @@ export function loadLLMConfig(): LLMConfig {
     );
   }
 
-  const requestedFallbackOrder = (process.env.LLM_FALLBACK_ORDER ?? "openai,mock")
+  const requestedFallbackOrder = (process.env.LLM_FALLBACK_ORDER ?? "openai")
     .split(",")
     .map(normalizeProvider)
     .filter((provider): provider is LaunchProvider => provider !== null);
   const fallbackOrder = deriveFallbackOrder(activeProvider, requestedFallbackOrder);
 
   if (activeProvider === "openai" && !process.env.OPENAI_API_KEY) {
-    warnings.push("OPENAI_API_KEY is missing; checklist and handoff calls will downgrade to mock.");
+    warnings.push(
+      "OPENAI_API_KEY is missing; AI-assisted surfaces will use deterministic/template fallback.",
+    );
   }
+
+  const checklistAugmentationEnabled = parseBooleanEnv(
+    process.env.LLM_ENABLE_CHECKLIST_AUGMENTATION,
+    true,
+  );
+  const summarySynthesisEnabled = parseBooleanEnv(
+    process.env.LLM_ENABLE_SUMMARY_SYNTHESIS,
+    true,
+  );
 
   return {
     activeProvider,
@@ -76,16 +91,20 @@ export function loadLLMConfig(): LLMConfig {
       activeProvider === "openai"
         ? {
             classification: false,
-            checklist: true,
-            summary: true,
-            handoff: true,
+            checklist: checklistAugmentationEnabled,
+            summary: summarySynthesisEnabled,
+            handoff: summarySynthesisEnabled,
           }
         : {
             classification: true,
-            checklist: true,
-            summary: true,
-            handoff: true,
+            checklist: checklistAugmentationEnabled,
+            summary: summarySynthesisEnabled,
+            handoff: summarySynthesisEnabled,
           },
+    controls: {
+      checklistAugmentationEnabled,
+      summarySynthesisEnabled,
+    },
     openai: {
       apiKey: process.env.OPENAI_API_KEY?.trim() || null,
       baseUrl: process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1",
@@ -115,6 +134,14 @@ export function loadLLMConfig(): LLMConfig {
   };
 }
 
+function parseBooleanEnv(value: string | undefined, defaultValue: boolean): boolean {
+  if (!value) return defaultValue;
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off"].includes(normalized)) return false;
+  return defaultValue;
+}
+
 function normalizeProvider(value: string | undefined): LaunchProvider | null {
   if (!value) return null;
   return LAUNCH_SUPPORTED_PROVIDERS.includes(value.trim() as LaunchProvider)
@@ -131,9 +158,6 @@ function deriveFallbackOrder(
   const deduped = requestedFallbackOrder.filter(
     (provider, index) => requestedFallbackOrder.indexOf(provider) === index,
   );
-  const launchOrder = deduped.filter((provider) => provider === "openai" || provider === "mock");
-  const withoutOpenAI = launchOrder.filter((provider) => provider !== "openai");
-  const withoutTrailingMock = withoutOpenAI.filter((provider) => provider !== "mock");
-
-  return ["openai", ...withoutTrailingMock, "mock"];
+  const launchOrder = deduped.filter((provider) => provider === "openai");
+  return launchOrder.length > 0 ? launchOrder : ["openai"];
 }

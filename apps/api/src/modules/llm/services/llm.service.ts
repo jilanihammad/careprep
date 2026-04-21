@@ -22,7 +22,7 @@ import { createAdapter } from "../adapters/adapter.factory.js";
 import { getActivePrompt } from "../prompts/prompt-registry.js";
 import { isLLMProviderError } from "../errors/llm-provider.error.js";
 
-type Outcome = "success" | "safety_block" | "error" | "timeout" | "fallback";
+type Outcome = "success" | "disabled" | "blocked" | "error" | "timeout" | "fallback";
 interface CallLog {
   provider: string;
   model: string;
@@ -120,6 +120,10 @@ export class LLMService {
       fallbackMode?: "deterministic" | "empty";
     },
   ): Promise<LLMCallResult<ChecklistResult>> {
+    if (!this.config.controls.checklistAugmentationEnabled) {
+      return this.buildDisabledChecklistResult(input.category);
+    }
+
     const prompt = getActivePrompt("generate-checklist");
     const shouldUseCache = options?.cache !== false;
     const cacheKey = this.cacheService.buildKey(
@@ -173,7 +177,9 @@ export class LLMService {
     input: SummaryInput | string,
     facilityId?: string,
   ): Promise<LLMCallResult<SummaryResult>> {
-    this.assertCapabilityEnabled("summary");
+    if (!this.config.controls.summarySynthesisEnabled) {
+      return this.buildDisabledSummaryResult();
+    }
     const prompt = getActivePrompt("generate-summary");
     const cacheKey = this.cacheService.buildKey(`${prompt.id}-v${prompt.version}`, "summary", input);
     const cached = this.cacheService.get<SummaryResult>(cacheKey);
@@ -318,12 +324,12 @@ export class LLMService {
             promptTokens: result.promptTokens,
             completionTokens: result.completionTokens,
             totalTokens: result.tokensUsed,
-            outcome: "safety_block",
-            fallbackUsed: false,
-            fallbackReason: "safety",
-            providerState: "unavailable",
-            cacheHit: false,
-          });
+          outcome: "error",
+          fallbackUsed: false,
+          fallbackReason: "safety",
+          providerState: "unavailable",
+          cacheHit: false,
+        });
           fallbackReason = "safety";
           providerState = "unavailable";
           continue;
@@ -363,6 +369,7 @@ export class LLMService {
           fallbackReason,
           providerState,
           cacheHit: false,
+          outcome: attemptIndex > 1 ? "fallback" : "success",
           disclaimer: DISCLAIMER,
         };
       } catch (error) {
@@ -394,6 +401,13 @@ export class LLMService {
 
     // All providers failed — use deterministic fallback if available
     if (outputType === "checklist" && fallbackCategory) {
+      const finalFallbackReason =
+        fallbackReason ??
+        ((providerChain ?? this.config.fallbackOrder).every((providerName) =>
+          this.fallbackService.isOpen(providerName),
+        )
+          ? "circuit_open"
+          : "deterministic_fallback");
       const deterministicData =
         checklistFallbackMode === "empty"
           ? ({
@@ -417,9 +431,10 @@ export class LLMService {
         totalTokens: 0,
         tokensUsed: 0,
         fallbackUsed: true,
-        fallbackReason: fallbackReason ?? "deterministic_fallback",
+        fallbackReason: finalFallbackReason,
         providerState,
         cacheHit: false,
+        outcome: "fallback",
         disclaimer: DISCLAIMER,
       };
     }
@@ -464,6 +479,7 @@ export class LLMService {
       fallbackUsed: result.fallbackUsed,
       fallbackReason: result.fallbackReason,
       providerState: result.providerState,
+      outcome: result.outcome,
     };
   }
 
@@ -491,5 +507,55 @@ export class LLMService {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "test") {
       console.log(JSON.stringify(logData));
     }
+  }
+
+  private buildDisabledChecklistResult(category: ComplaintCategory): LLMCallResult<ChecklistResult> {
+    return {
+      data: { complaintCategory: category, sections: [] },
+      provider: "deterministic",
+      model: "disabled-checklist-augmentation",
+      promptId: "checklist-augmentation-disabled",
+      promptVersion: 1,
+      generatedAt: new Date().toISOString(),
+      latencyMs: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      tokensUsed: 0,
+      fallbackUsed: true,
+      fallbackReason: "deterministic_only",
+      providerState: "disabled",
+      cacheHit: false,
+      outcome: "disabled",
+      disclaimer: DISCLAIMER,
+    };
+  }
+
+  private buildDisabledSummaryResult(): LLMCallResult<SummaryResult> {
+    return {
+      data: {
+        summary: "",
+        keyFindings: [],
+        urgencyLevel: "LOW",
+        clinicalSynthesis: null,
+        communication: null,
+      },
+      provider: "deterministic",
+      model: "disabled-summary-synthesis",
+      promptId: "summary-synthesis-disabled",
+      promptVersion: 1,
+      generatedAt: new Date().toISOString(),
+      latencyMs: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      tokensUsed: 0,
+      fallbackUsed: true,
+      fallbackReason: "deterministic_only",
+      providerState: "disabled",
+      cacheHit: false,
+      outcome: "disabled",
+      disclaimer: DISCLAIMER,
+    };
   }
 }

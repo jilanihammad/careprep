@@ -1,4 +1,10 @@
 import type { SessionMode, SessionPriority, SessionStatus } from "@careprep/db";
+import type {
+  AiArtifactType,
+  AiFallbackReason,
+  AiOutcome,
+  AiProviderState,
+} from "@careprep/shared";
 
 export type ChecklistQuestionSource =
   | "required"
@@ -15,17 +21,22 @@ export interface ChecklistQuestionProvenance {
 }
 
 export interface ChecklistRuntimeMetadata {
+  artifactType: AiArtifactType;
   aiSuggestionsPresent: boolean;
   aiSuggestionCount: number;
+  outcome: AiOutcome;
   fallbackUsed: boolean;
-  fallbackReason: string | null;
+  fallbackReason: AiFallbackReason | null;
   provider: string | null;
   model: string | null;
   promptId: string | null;
   promptVersion: number | null;
   generatedAt: string | null;
   latencyMs: number | null;
-  providerState: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  providerState: AiProviderState | null;
   cacheHit: boolean;
 }
 

@@ -1,5 +1,50 @@
 import { z } from "zod";
 
+const aiArtifactTypeSchema = z.enum([
+  "checklist_augmentation",
+  "clinical_synthesis",
+  "sbar",
+  "message_draft",
+  "chart_note_draft",
+]);
+
+const aiProviderStateSchema = z.enum(["available", "unavailable", "disabled"]);
+
+const aiFallbackReasonSchema = z.enum([
+  "timeout",
+  "provider_error",
+  "validation_failure",
+  "disabled",
+  "safety",
+  "circuit_open",
+  "deterministic_only",
+  "deterministic_fallback",
+  "invalid_response",
+  "missing_api_key",
+  "invalid_api_key",
+  "legacy_migration",
+]);
+
+const aiOutcomeSchema = z.enum(["success", "fallback", "disabled", "blocked", "error"]);
+
+const aiRuntimeMetadataSchema = z.object({
+  artifactType: aiArtifactTypeSchema,
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  promptId: z.string().nullable(),
+  promptVersion: z.number().int().nullable(),
+  latencyMs: z.number().nonnegative().nullable(),
+  promptTokens: z.number().int().nonnegative().nullable(),
+  completionTokens: z.number().int().nonnegative().nullable(),
+  totalTokens: z.number().int().nonnegative().nullable(),
+  fallbackUsed: z.boolean(),
+  fallbackReason: aiFallbackReasonSchema.nullable().optional(),
+  cacheHit: z.boolean(),
+  outcome: aiOutcomeSchema,
+  generatedAt: z.string().nullable(),
+  providerState: aiProviderStateSchema.nullable(),
+});
+
 // ---------------------
 // Session JSONB schemas
 // ---------------------
@@ -11,19 +56,9 @@ const checklistQuestionProvenanceSchema = z.object({
   suggestionReason: z.string().optional(),
 });
 
-const checklistRuntimeSchema = z.object({
+const checklistRuntimeSchema = aiRuntimeMetadataSchema.extend({
   aiSuggestionsPresent: z.boolean(),
   aiSuggestionCount: z.number().int().nonnegative(),
-  fallbackUsed: z.boolean(),
-  fallbackReason: z.string().nullable().optional(),
-  provider: z.string().nullable().optional(),
-  model: z.string().nullable().optional(),
-  promptId: z.string().nullable().optional(),
-  promptVersion: z.number().int().nullable().optional(),
-  generatedAt: z.string().nullable().optional(),
-  latencyMs: z.number().nonnegative().nullable().optional(),
-  providerState: z.string().nullable().optional(),
-  cacheHit: z.boolean().optional(),
 });
 
 export const checklistSchema = z.object({
@@ -129,12 +164,14 @@ export const organizationSettingsSchema = z.object({
 // ---------------------
 
 export const providerMetadataSchema = z.object({
-  model: z.string(),
-  promptTokens: z.number().int().nonnegative(),
-  completionTokens: z.number().int().nonnegative(),
-  latencyMs: z.number().nonnegative(),
-  provider: z.string(),
-});
+  version: z.number().int().positive().optional(),
+  idempotencyKey: z.string().optional(),
+  isEmergency: z.boolean().optional(),
+  emergencyProtocol: z.string().nullable().optional(),
+  lastActiveAt: z.string().optional(),
+  abandonedAt: z.string().optional(),
+  aiChecklist: checklistRuntimeSchema.optional(),
+}).passthrough();
 
 const summaryFactItemSchema = z.object({
   label: z.string(),
@@ -225,6 +262,7 @@ export const summaryArtifactSchema = z.object({
     })
     .nullable(),
   provenance: z.object({
+    artifactType: z.literal("clinical_synthesis"),
     version: z.number().int().nonnegative(),
     generatedAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
@@ -232,35 +270,47 @@ export const summaryArtifactSchema = z.object({
     model: z.string().nullable(),
     promptId: z.string().nullable(),
     promptVersion: z.number().int().nullable(),
-    providerState: z.string().nullable(),
+    providerState: aiProviderStateSchema.nullable(),
     latencyMs: z.number().nonnegative().nullable(),
+    promptTokens: z.number().int().nonnegative().nullable(),
+    completionTokens: z.number().int().nonnegative().nullable(),
+    totalTokens: z.number().int().nonnegative().nullable(),
     cacheHit: z.boolean(),
+    outcome: aiOutcomeSchema,
     fallbackUsed: z.boolean(),
-    fallbackReason: z.string().nullable(),
+    fallbackReason: aiFallbackReasonSchema.nullable(),
     artifactStates: z.object({
       clinicalSynthesis: z.object({
+        artifactType: z.literal("clinical_synthesis"),
         state: summaryArtifactStateSchema,
         source: summaryContentSourceSchema,
+        outcome: aiOutcomeSchema,
         fallbackUsed: z.boolean(),
-        fallbackReason: z.string().nullable(),
+        fallbackReason: aiFallbackReasonSchema.nullable(),
       }),
       sbar: z.object({
+        artifactType: z.literal("sbar"),
         state: summaryArtifactStateSchema,
         source: summaryContentSourceSchema,
+        outcome: aiOutcomeSchema,
         fallbackUsed: z.boolean(),
-        fallbackReason: z.string().nullable(),
+        fallbackReason: aiFallbackReasonSchema.nullable(),
       }),
       messageDraft: z.object({
+        artifactType: z.literal("message_draft"),
         state: summaryArtifactStateSchema,
         source: summaryContentSourceSchema,
+        outcome: aiOutcomeSchema,
         fallbackUsed: z.boolean(),
-        fallbackReason: z.string().nullable(),
+        fallbackReason: aiFallbackReasonSchema.nullable(),
       }),
       chartNoteDraft: z.object({
+        artifactType: z.literal("chart_note_draft"),
         state: summaryArtifactStateSchema,
         source: summaryContentSourceSchema,
+        outcome: aiOutcomeSchema,
         fallbackUsed: z.boolean(),
-        fallbackReason: z.string().nullable(),
+        fallbackReason: aiFallbackReasonSchema.nullable(),
       }),
     }),
   }),

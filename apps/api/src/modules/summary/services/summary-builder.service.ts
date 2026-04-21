@@ -5,7 +5,12 @@ import type {
   SummaryAnsweredResponse,
   SummaryGenerationInput,
 } from "../types/summary.types.js";
-import type { SummaryContentSource, SummaryCommunicationDraft } from "@careprep/shared";
+import type {
+  AiFallbackReason,
+  AiOutcome,
+  SummaryContentSource,
+  SummaryCommunicationDraft,
+} from "@careprep/shared";
 
 type SummarySession = Session & {
   patient: {
@@ -321,6 +326,7 @@ export function createEmptyArtifact(version: number): SummaryArtifact {
     clinicalSynthesis: null,
     communication: null,
     provenance: {
+      artifactType: "clinical_synthesis",
       version,
       generatedAt: null,
       updatedAt: null,
@@ -330,27 +336,37 @@ export function createEmptyArtifact(version: number): SummaryArtifact {
       promptVersion: null,
       providerState: null,
       latencyMs: null,
+      promptTokens: null,
+      completionTokens: null,
+      totalTokens: null,
       cacheHit: false,
+      outcome: "error",
       fallbackUsed: false,
       fallbackReason: null,
       artifactStates: {
-        clinicalSynthesis: createArtifactState("omitted", "deterministic"),
-        sbar: createArtifactState("omitted", "deterministic"),
-        messageDraft: createArtifactState("omitted", "deterministic"),
-        chartNoteDraft: createArtifactState("omitted", "deterministic"),
+        clinicalSynthesis: createArtifactState("clinical_synthesis", "omitted", "deterministic"),
+        sbar: createArtifactState("sbar", "omitted", "deterministic"),
+        messageDraft: createArtifactState("message_draft", "omitted", "deterministic"),
+        chartNoteDraft: createArtifactState("chart_note_draft", "omitted", "deterministic"),
       },
     },
   };
 }
 
-export function createArtifactState(
-  state: SummaryArtifact["provenance"]["artifactStates"]["clinicalSynthesis"]["state"],
+export function createArtifactState<
+  TArtifactType extends SummaryArtifact["provenance"]["artifactStates"][keyof SummaryArtifact["provenance"]["artifactStates"]]["artifactType"],
+>(
+  artifactType: TArtifactType,
+  state: SummaryArtifact["provenance"]["artifactStates"][keyof SummaryArtifact["provenance"]["artifactStates"]]["state"],
   source: SummaryContentSource,
-  fallbackReason: string | null = null,
+  outcome: AiOutcome = state === "generated" ? "success" : state === "fallback" ? "fallback" : "error",
+  fallbackReason: AiFallbackReason | null = null,
 ) {
   return {
+    artifactType,
     state,
     source,
+    outcome,
     fallbackUsed: state === "fallback",
     fallbackReason,
   };

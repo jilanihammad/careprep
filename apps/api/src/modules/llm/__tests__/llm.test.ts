@@ -29,6 +29,10 @@ function makeConfig(overrides: Partial<LLMConfig> = {}): LLMConfig {
       summary: true,
       handoff: true,
     },
+    controls: {
+      checklistAugmentationEnabled: true,
+      summarySynthesisEnabled: true,
+    },
     openai: {
       apiKey: null,
       baseUrl: "https://api.openai.com/v1",
@@ -338,7 +342,7 @@ describe("LLMService", () => {
 
     const failConfig = makeConfig({
       activeProvider: "openai",
-      fallbackOrder: ["openai", "mock"],
+      fallbackOrder: ["openai"],
       capabilities: {
         classification: false,
         checklist: true,
@@ -353,24 +357,18 @@ describe("LLMService", () => {
     );
   });
 
-  it("disables freeform summary generation on the openai launch path", async () => {
+  it("falls back on the openai summary path when the provider is unavailable", async () => {
     const service = new LLMService(
       makeConfig({
         activeProvider: "openai",
-        fallbackOrder: ["openai", "mock"],
-        capabilities: {
-          classification: false,
-          checklist: true,
-          summary: false,
-          handoff: true,
-        },
+        fallbackOrder: ["openai"],
       }),
       new SafetyService(),
       new FallbackService(baseConfig.circuitBreaker),
     );
 
     await expect(service.generateSummary("notes")).rejects.toThrow(
-      "LLM capability disabled at launch for summary",
+      "All LLM providers failed for summary. No deterministic fallback available.",
     );
   });
 
@@ -404,7 +402,7 @@ describe("LLMService", () => {
     const service = new LLMService(
       makeConfig({
         activeProvider: "openai",
-        fallbackOrder: ["openai", "mock"],
+        fallbackOrder: ["openai"],
         capabilities: {
           classification: false,
           checklist: true,
@@ -435,7 +433,7 @@ describe("LLMService", () => {
     expect(requestBody.messages[1].content).toContain("\"allergiesSummary\": \"NKDA\"");
   });
 
-  it("downgrades to mock on invalid openai key", async () => {
+  it("falls back to deterministic checklist output on invalid openai key", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
       status: 401,
@@ -446,7 +444,7 @@ describe("LLMService", () => {
     const service = new LLMService(
       makeConfig({
         activeProvider: "openai",
-        fallbackOrder: ["openai", "mock"],
+        fallbackOrder: ["openai"],
         capabilities: {
           classification: false,
           checklist: true,
@@ -464,7 +462,7 @@ describe("LLMService", () => {
     );
 
     const result = await service.generateChecklist(makeChecklistInput("fall", "FALL"));
-    expect(result.provider).toBe("mock");
+    expect(result.provider).toBe("deterministic");
     expect(result.fallbackUsed).toBe(true);
     expect(result.fallbackReason).toBe("invalid_api_key");
     expect(result.providerState).toBe("unavailable");
@@ -483,7 +481,7 @@ describe("LLMService", () => {
     const service = new LLMService(
       makeConfig({
         activeProvider: "openai",
-        fallbackOrder: ["openai", "mock"],
+        fallbackOrder: ["openai"],
         primaryTimeoutMs: 5,
         secondaryTimeoutMs: 5,
         hardWallMs: 25,
@@ -510,7 +508,7 @@ describe("LLMService", () => {
         timeoutMs: 10,
       },
     );
-    expect(result.provider).toBe("mock");
+    expect(result.provider).toBe("deterministic");
     expect(result.fallbackReason).toBe("timeout");
   });
 
@@ -776,7 +774,7 @@ describe("LLM config", () => {
 
     const config = loadLLMConfig();
     expect(config.activeProvider).toBe("openai");
-    expect(config.fallbackOrder).toEqual(["openai", "mock"]);
+    expect(config.fallbackOrder).toEqual(["openai"]);
     expect(config.capabilities.classification).toBe(false);
   });
 

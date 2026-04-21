@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { AlertTriangle, Bot, ClipboardList, Copy, FileText, MessageSquareMore, RefreshCcw, ShieldCheck, Sparkles } from "lucide-react";
+import { AiTrustNotice } from "@/components/ai-trust-notice";
+import { getSummaryTrustState } from "@/lib/ai-trust";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +33,7 @@ export function SummaryView({
 }: SummaryViewProps) {
   const [copyState, setCopyState] = useState<string | null>(null);
   const fallbackActive = summary.provenance.fallbackUsed;
+  const trustState = getSummaryTrustState(summary.provenance);
   const generatedLabel = summary.provenance.generatedAt
     ? formatDateTime(summary.provenance.generatedAt)
     : "Not generated yet";
@@ -87,6 +90,12 @@ export function SummaryView({
           </div>
         </div>
       </section>
+
+      <AiTrustNotice
+        title={trustState.title}
+        description={trustState.description}
+        tone={trustState.tone}
+      />
 
       <section className="grid gap-4 desktop:grid-cols-[1.35fr_0.95fr]">
         <Card className="overflow-hidden rounded-[1.8rem] border-[hsl(var(--border)/0.82)]">

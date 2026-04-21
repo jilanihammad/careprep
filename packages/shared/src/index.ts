@@ -31,6 +31,13 @@ export type {
 
 // Domain types
 export type { Patient, PatientListItem } from "./types/patient.types.js";
+export type {
+  AiArtifactType,
+  AiProviderState,
+  AiFallbackReason,
+  AiOutcome,
+  AiRuntimeMetadata,
+} from "./types/ai.types.js";
 export { mapQuestionType, resolveStatusAlias } from "./types/session.types.js";
 export type {
   GuardrailState,

@@ -1,5 +1,7 @@
 /** Session and checklist types shared between API and web. */
 
+import type { AiRuntimeMetadata } from "./ai.types.js";
+
 export type AnswerType = "text" | "number" | "boolean" | "select" | "multi-select";
 
 /** Maps backend question types (Prisma AnswerType) to frontend display types. */
@@ -31,19 +33,9 @@ export interface ChecklistQuestionProvenance {
   suggestionReason?: string;
 }
 
-export interface ChecklistRuntimeMetadata {
+export interface ChecklistRuntimeMetadata extends AiRuntimeMetadata {
   aiSuggestionsPresent: boolean;
   aiSuggestionCount: number;
-  fallbackUsed: boolean;
-  fallbackReason?: string | null;
-  provider?: string | null;
-  model?: string | null;
-  promptId?: string | null;
-  promptVersion?: number | null;
-  generatedAt?: string | null;
-  latencyMs?: number | null;
-  providerState?: string | null;
-  cacheHit?: boolean;
 }
 
 export interface ChecklistQuestion {

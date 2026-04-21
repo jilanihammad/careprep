@@ -9,6 +9,8 @@ import type { SummaryResult } from "../../llm/types/llm.types.js";
 import {
   ConflictError,
   NotFoundError,
+  type AiFallbackReason,
+  type AiOutcome,
   type SummaryContentSource,
   type SummaryCommunicationDraft,
   type SummaryCommunicationSegment,
@@ -68,6 +70,7 @@ export class SummaryService implements ISummaryService {
       const currentVersion =
         ((persisted?.synthesisJson as SummaryArtifact | null)?.provenance.version ?? 0);
       const synthesis = await this.generateArtifact(generationInput, currentVersion + 1, recommendation);
+      this.logAiSummaryRuntime(input.sessionId, session.facilityId, synthesis);
 
       await this.repo.saveSummary({
         sessionId: input.sessionId,
@@ -153,12 +156,14 @@ export class SummaryService implements ISummaryService {
     let llmResult:
       | Awaited<ReturnType<LLMService["generateSummary"]>>
       | null = null;
-    let llmErrorReason: string | null = null;
+    let llmErrorReason: AiFallbackReason | null = null;
 
     try {
       llmResult = await this.llmService.generateSummary(input.promptContext);
     } catch (error) {
-      llmErrorReason = error instanceof Error ? error.message : "provider_error";
+      llmErrorReason = error instanceof Error && error.message.includes("timed out")
+        ? "timeout"
+        : "provider_error";
     }
 
     const clinicalSynthesis = this.resolveClinicalSynthesis(
@@ -190,6 +195,14 @@ export class SummaryService implements ISummaryService {
       sbar.state === "fallback" ||
       messageDraft.state === "fallback" ||
       chartNoteDraft.state === "fallback";
+    const overallOutcome: AiOutcome =
+      llmResult?.outcome === "disabled"
+        ? "disabled"
+        : llmResult?.outcome === "error"
+          ? "error"
+          : anyFallback
+            ? "fallback"
+            : "success";
 
     return {
       sourceFacts: input.sourceFacts,
@@ -211,6 +224,7 @@ export class SummaryService implements ISummaryService {
         chartNoteDraft,
       },
       provenance: {
+        artifactType: "clinical_synthesis",
         version,
         generatedAt: llmResult?.generatedAt ?? new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -220,28 +234,40 @@ export class SummaryService implements ISummaryService {
         promptVersion: llmResult?.promptVersion ?? null,
         providerState: llmResult?.providerState ?? (anyFallback ? "unavailable" : null),
         latencyMs: llmResult?.latencyMs ?? null,
+        promptTokens: llmResult?.promptTokens ?? null,
+        completionTokens: llmResult?.completionTokens ?? null,
+        totalTokens: llmResult?.totalTokens ?? null,
         cacheHit: llmResult?.cacheHit ?? false,
+        outcome: overallOutcome,
         fallbackUsed: anyFallback || llmResult?.fallbackUsed === true,
         fallbackReason: llmResult?.fallbackReason ?? llmErrorReason,
         artifactStates: {
           clinicalSynthesis: createArtifactState(
+            "clinical_synthesis",
             clinicalSynthesis.state,
             clinicalSynthesis.state === "generated" ? "ai_generated" : "template_fallback",
+            clinicalSynthesis.state === "generated" ? "success" : overallOutcome,
             clinicalSynthesis.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
           ),
           sbar: createArtifactState(
+            "sbar",
             sbar.state,
             sbar.state === "generated" ? "ai_generated" : "template_fallback",
+            sbar.state === "generated" ? "success" : overallOutcome,
             sbar.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
           ),
           messageDraft: createArtifactState(
+            "message_draft",
             messageDraft.state,
             messageDraft.state === "generated" ? "ai_generated" : "template_fallback",
+            messageDraft.state === "generated" ? "success" : overallOutcome,
             messageDraft.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
           ),
           chartNoteDraft: createArtifactState(
+            "chart_note_draft",
             chartNoteDraft.state,
             chartNoteDraft.state === "generated" ? "ai_generated" : "template_fallback",
+            chartNoteDraft.state === "generated" ? "success" : overallOutcome,
             chartNoteDraft.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
           ),
         },
@@ -546,13 +572,14 @@ export class SummaryService implements ISummaryService {
         ...baseArtifact.provenance,
         provider: "template-fallback",
         model: "legacy-summary",
+        outcome: "fallback",
         fallbackUsed: true,
         fallbackReason: "legacy_migration",
         artifactStates: {
-          clinicalSynthesis: createArtifactState("fallback", "template_fallback", "legacy_migration"),
-          sbar: createArtifactState("fallback", "template_fallback", "legacy_migration"),
-          messageDraft: createArtifactState("fallback", "template_fallback", "legacy_migration"),
-          chartNoteDraft: createArtifactState("fallback", "template_fallback", "legacy_migration"),
+          clinicalSynthesis: createArtifactState("clinical_synthesis", "fallback", "template_fallback", "fallback", "legacy_migration"),
+          sbar: createArtifactState("sbar", "fallback", "template_fallback", "fallback", "legacy_migration"),
+          messageDraft: createArtifactState("message_draft", "fallback", "template_fallback", "fallback", "legacy_migration"),
+          chartNoteDraft: createArtifactState("chart_note_draft", "fallback", "template_fallback", "fallback", "legacy_migration"),
         },
       },
     };
@@ -565,7 +592,15 @@ export class SummaryService implements ISummaryService {
     recommendation: string | null,
   ): SummaryOutput {
     const hydratedArtifact = applyRecommendationOverlay(
-      artifact,
+      state === "GENERATION_BLOCKED"
+        ? {
+            ...artifact,
+            provenance: {
+              ...artifact.provenance,
+              outcome: "blocked",
+            },
+          }
+        : artifact,
       recommendation ?? AWAITING_RECOMMENDATION,
       this.getRecommendationSource(recommendation ?? AWAITING_RECOMMENDATION),
     );
@@ -606,6 +641,20 @@ export class SummaryService implements ISummaryService {
 
   private getRecommendationSource(recommendation: string): SummaryContentSource {
     return recommendation === AWAITING_RECOMMENDATION ? "template_fallback" : "clinician_authored";
+  }
+
+  private logAiSummaryRuntime(sessionId: string, facilityId: string, artifact: SummaryArtifact) {
+    if (typeof process === "undefined" || process.env.NODE_ENV === "test") return;
+    console.log(
+      JSON.stringify({
+        module: "ai_launch",
+        surface: "summary",
+        sessionId,
+        facilityId,
+        provenance: artifact.provenance,
+        timestamp: new Date().toISOString(),
+      }),
+    );
   }
 }
 

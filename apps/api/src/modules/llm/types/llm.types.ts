@@ -18,6 +18,7 @@ export interface LLMCallResult<T> {
   fallbackReason: LLMFallbackReason | null;
   providerState: LLMProviderState;
   cacheHit: boolean;
+  outcome: "success" | "fallback" | "disabled" | "blocked" | "error";
   disclaimer: string;
 }
 
@@ -26,11 +27,15 @@ export type LLMProviderState = "available" | "unavailable" | "disabled";
 export type LLMFallbackReason =
   | "timeout"
   | "provider_error"
+  | "validation_failure"
+  | "disabled"
   | "invalid_response"
   | "missing_api_key"
   | "invalid_api_key"
   | "safety"
-  | "deterministic_fallback";
+  | "deterministic_fallback"
+  | "circuit_open"
+  | "deterministic_only";
 
 export interface ClassificationResult {
   complaintCategory: ComplaintCategory;

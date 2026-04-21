@@ -16,6 +16,7 @@ import type {
   ChecklistData,
   ResponsesData,
   ChecklistQuestion,
+  ChecklistRuntimeMetadata,
 } from "../types/session.types.js";
 import { validateResponse } from "../validators/response-validator.js";
 
@@ -112,6 +113,7 @@ export class SessionService implements ISessionService {
       source: result.source,
       runtime: result.runtime,
     };
+    this.logAiChecklistRuntime(id, facilityId, result.runtime);
 
     const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
     const updated = await this.repo.update(
@@ -122,6 +124,7 @@ export class SessionService implements ISessionService {
         checklistJson: checklistData,
         providerMetadata: {
           ...meta,
+          aiChecklist: result.runtime,
           isEmergency: result.isEmergency,
           emergencyProtocol: result.emergencyProtocol,
           lastActiveAt: new Date().toISOString(),
@@ -170,6 +173,7 @@ export class SessionService implements ISessionService {
       source: result.source,
       runtime: result.runtime,
     };
+    this.logAiChecklistRuntime(id, facilityId, result.runtime);
 
     const updated = await this.repo.update(
       id,
@@ -179,6 +183,7 @@ export class SessionService implements ISessionService {
         providerMetadata: {
           ...meta,
           checklistIdempotencyKey: idempotencyKey,
+          aiChecklist: result.runtime,
           isEmergency: result.isEmergency,
           emergencyProtocol: result.emergencyProtocol,
           lastActiveAt: new Date().toISOString(),
@@ -309,6 +314,9 @@ export class SessionService implements ISessionService {
 
   private toOutput(session: Session): SessionOutput {
     const meta = (session.providerMetadata as Record<string, unknown>) ?? {};
+    const checklist = session.checklistJson as ChecklistData | null;
+    const aiChecklist =
+      (meta.aiChecklist as ChecklistRuntimeMetadata | undefined) ?? checklist?.runtime ?? null;
     return {
       id: session.id,
       userId: session.userId,
@@ -319,7 +327,12 @@ export class SessionService implements ISessionService {
       mode: session.mode,
       priority: session.priority,
       status: session.status,
-      checklist: session.checklistJson as ChecklistData | null,
+      checklist: checklist
+        ? {
+            ...checklist,
+            runtime: aiChecklist ?? checklist.runtime,
+          }
+        : null,
       responses: session.responsesJson as ResponsesData | null,
       readiness: session.readinessJson,
       summaryText: session.summaryText,
@@ -356,5 +369,23 @@ export class SessionService implements ISessionService {
       facilityId: session.facilityId,
       timestamp: new Date(),
     });
+  }
+
+  private logAiChecklistRuntime(
+    sessionId: string,
+    facilityId: string,
+    runtime: ChecklistRuntimeMetadata,
+  ): void {
+    if (typeof process === "undefined" || process.env.NODE_ENV === "test") return;
+    console.log(
+      JSON.stringify({
+        module: "ai_launch",
+        surface: "checklist",
+        sessionId,
+        facilityId,
+        runtime,
+        timestamp: new Date().toISOString(),
+      }),
+    );
   }
 }

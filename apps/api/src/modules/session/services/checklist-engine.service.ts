@@ -9,6 +9,7 @@ import type {
   ChecklistQuestionProvenance,
   ChecklistRuntimeMetadata,
 } from "../types/session.types.js";
+import type { AiProviderState, AiFallbackReason } from "@careprep/shared";
 import type { EmergencyCheckService } from "./emergency-check.service.js";
 import type { ChecklistMergerService } from "./checklist-merger.service.js";
 import type { AutoPopulateService } from "./auto-populate.service.js";
@@ -59,8 +60,8 @@ interface LLMProvider {
     totalTokens: number;
     tokensUsed: number;
     fallbackUsed: boolean;
-    fallbackReason: string | null;
-    providerState: string;
+    fallbackReason: AiFallbackReason | null;
+    providerState: AiProviderState;
     cacheHit: boolean;
     data: {
       sections: Array<{
@@ -121,7 +122,14 @@ export class ChecklistEngineService implements IChecklistEngine {
         source: "deterministic",
         isEmergency: emergency.isEmergency,
         emergencyProtocol: emergency.protocol,
-        runtime: buildChecklistRuntime(),
+        runtime: buildChecklistRuntime({
+          outcome: "blocked",
+          fallbackUsed: true,
+          fallbackReason: "deterministic_only",
+          provider: "deterministic",
+          model: "stat-deterministic-checklist",
+          providerState: "disabled",
+        }),
       };
     }
 
@@ -140,7 +148,14 @@ export class ChecklistEngineService implements IChecklistEngine {
         source: "deterministic",
         isEmergency: emergency.isEmergency,
         emergencyProtocol: emergency.protocol,
-        runtime: buildChecklistRuntime(),
+        runtime: buildChecklistRuntime({
+          outcome: "blocked",
+          fallbackUsed: true,
+          fallbackReason: "deterministic_only",
+          provider: "deterministic",
+          model: "emergency-deterministic-checklist",
+          providerState: "disabled",
+        }),
       };
     }
 
@@ -261,9 +276,12 @@ export class ChecklistEngineService implements IChecklistEngine {
       return {
         questions: [],
         runtime: buildChecklistRuntime({
+          outcome: "fallback",
           fallbackUsed: true,
           fallbackReason: "provider_error",
           providerState: "unavailable",
+          provider: "deterministic",
+          model: "empty-fallback-v1",
         }),
       };
     }
@@ -321,8 +339,10 @@ function buildChecklistRuntime(
   >,
 ): ChecklistRuntimeMetadata {
   return {
+    artifactType: "checklist_augmentation",
     aiSuggestionsPresent: runtime?.aiSuggestionsPresent ?? false,
     aiSuggestionCount: runtime?.aiSuggestionCount ?? 0,
+    outcome: runtime?.outcome ?? "success",
     fallbackUsed: runtime?.fallbackUsed ?? false,
     fallbackReason: runtime?.fallbackReason ?? null,
     provider: runtime?.provider ?? null,
@@ -331,6 +351,9 @@ function buildChecklistRuntime(
     promptVersion: runtime?.promptVersion ?? null,
     generatedAt: runtime?.generatedAt ?? null,
     latencyMs: runtime?.latencyMs ?? null,
+    promptTokens: runtime?.promptTokens ?? null,
+    completionTokens: runtime?.completionTokens ?? null,
+    totalTokens: runtime?.totalTokens ?? null,
     providerState: runtime?.providerState ?? null,
     cacheHit: runtime?.cacheHit ?? false,
   };
