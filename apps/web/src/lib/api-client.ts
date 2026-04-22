@@ -1,3 +1,5 @@
+import { handleMockApi } from "@/lib/mock-api";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 /** In-memory access token (HIPAA: never localStorage) */
@@ -68,7 +70,16 @@ async function refreshTokens(): Promise<boolean> {
       setTokens(data.accessToken, data.refreshToken);
       return true;
     } catch {
-      return false;
+      const mock = await handleMockApi<{ accessToken: string; refreshToken: string }>(
+        "/api/v1/auth/refresh",
+        {
+          method: "POST",
+          body: JSON.stringify({ refreshToken: rt }),
+        },
+      );
+      if (!mock?.body || mock.status >= 400) return false;
+      setTokens(mock.body.accessToken, mock.body.refreshToken);
+      return true;
     } finally {
       refreshPromise = null;
     }
@@ -89,7 +100,21 @@ export async function apiClient<T = unknown>(path: string, init: RequestInit = {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  let res = await fetch(url, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch {
+    const mock = await handleMockApi<T>(path, { ...init, headers });
+    if (mock) {
+      if (mock.status >= 400) {
+        const message =
+          (mock.body as { message?: string } | undefined)?.message ?? "Request failed";
+        throw new ApiClientError(mock.status, message);
+      }
+      return mock.body as T;
+    }
+    throw new ApiClientError(503, "Request failed");
+  }
 
   // If 401, try refreshing and retry once
   if (res.status === 401) {

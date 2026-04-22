@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SummaryOutput } from "@careprep/shared";
+import { ApiClientError } from "@/lib/api-client";
 
 const generateMutate = vi.fn();
 const generateReset = vi.fn();
@@ -147,5 +148,28 @@ describe("SummaryContainer", () => {
     });
 
     expect(generateReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders an inline recovery state when the summary query fails", () => {
+    vi.mocked(useSummary).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new ApiClientError(404, "Summary not found."),
+    } as unknown as ReturnType<typeof useSummary>);
+
+    render(<SummaryContainer sessionId="sess-001" />);
+
+    expect(
+      screen.getByRole("heading", { name: "This summary could not be opened right now." }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This summary no longer exists in the active workspace. Refresh the archive before retrying.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to summaries" })).toHaveAttribute(
+      "href",
+      "/summaries",
+    );
   });
 });

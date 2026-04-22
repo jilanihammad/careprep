@@ -772,6 +772,40 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
     };
   }
 
+  const createPatientMatch = url.pathname.match(/^\/api\/v1\/facilities\/([^/]+)\/patients$/);
+  if (method === "POST" && createPatientMatch) {
+    const facilityId = createPatientMatch[1];
+    if (facilityId !== MOCK_FACILITY_ID) {
+      return { status: 403, body: { message: "Facility access denied." } as T };
+    }
+
+    const name = String(body.name ?? "").trim();
+    const mrn = String(body.mrn ?? "").trim();
+    const dob = String(body.dob ?? "").trim();
+    const roomNumber = String(body.roomNumber ?? "").trim();
+
+    if (!name || !mrn || !dob) {
+      return { status: 400, body: { message: "Name, MRN, and DOB are required." } as T };
+    }
+
+    const nameParts = name.split(/\s+/);
+    const firstName = nameParts[0] ?? "";
+    const lastName = nameParts.slice(1).join(" ");
+
+    db.patients.unshift({
+      id: crypto.randomUUID(),
+      mrn,
+      firstName,
+      lastName,
+      room: roomNumber,
+      status: "active",
+      activeSessionId: null,
+    });
+
+    saveDb(db);
+    return { status: 201, body: { ok: true } as T };
+  }
+
   if (method === "GET" && url.pathname === "/api/v1/question-bank/categories") {
     return { status: 200, body: db.categories as T };
   }

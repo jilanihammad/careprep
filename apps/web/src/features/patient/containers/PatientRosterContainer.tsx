@@ -23,6 +23,7 @@ import { PatientList } from "../components/PatientList";
 import { PatientSearch } from "../components/PatientSearch";
 import { usePatients } from "../hooks/usePatients";
 import { usePatientSearch } from "../hooks/usePatientSearch";
+import { useCreatePatient } from "../hooks/useCreatePatient";
 import { ComplaintSelector } from "@/features/checklist/components/ComplaintSelector";
 import { useCreateSession } from "@/features/checklist/hooks/useCreateSession";
 
@@ -32,12 +33,19 @@ export function PatientRosterContainer() {
   const { data: patients, isLoading, error } = usePatients(user?.fid);
   const { query, setQuery, filtered } = usePatientSearch(patients);
   const createSession = useCreateSession();
+  const createPatient = useCreatePatient();
+  const isAdmin = user?.role === "FACILITY_ADMIN" || user?.role === "SUPER_ADMIN";
 
   // Start Prep modal state
   const [startPrepPatientId, setStartPrepPatientId] = useState<string | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [chiefComplaint, setChiefComplaint] = useState("");
   const [mode, setMode] = useState<"RAPID" | "FULL">("RAPID");
+  const [addPatientOpen, setAddPatientOpen] = useState(false);
+  const [newPatientName, setNewPatientName] = useState("");
+  const [newPatientMrn, setNewPatientMrn] = useState("");
+  const [newPatientDob, setNewPatientDob] = useState("");
+  const [newPatientRoom, setNewPatientRoom] = useState("");
 
   const handleContinuePrep = (sessionId: string) => {
     const patient = filtered.find((p) => p.activeSessionId === sessionId);
@@ -69,6 +77,39 @@ export function PatientRosterContainer() {
     if (!createSession.isPending) {
       setStartPrepPatientId(null);
     }
+  };
+
+  const resetAddPatientForm = () => {
+    setNewPatientName("");
+    setNewPatientMrn("");
+    setNewPatientDob("");
+    setNewPatientRoom("");
+  };
+
+  const handleCloseAddPatient = () => {
+    if (!createPatient.isPending) {
+      setAddPatientOpen(false);
+      createPatient.reset();
+      resetAddPatientForm();
+    }
+  };
+
+  const handleCreatePatient = () => {
+    if (!user?.fid) return;
+    createPatient.mutate(
+      {
+        facilityId: user.fid,
+        name: newPatientName.trim(),
+        mrn: newPatientMrn.trim(),
+        dob: newPatientDob,
+        roomNumber: newPatientRoom.trim() || undefined,
+      },
+      {
+        onSuccess: () => {
+          handleCloseAddPatient();
+        },
+      },
+    );
   };
 
   const totalPatients = patients?.length ?? 0;
@@ -151,9 +192,27 @@ export function PatientRosterContainer() {
                 ? "Loading patient roster..."
                 : `${filtered.length} of ${totalPatients} patients shown`}
             </p>
+            {!isLoading ? (
+              <p className="mt-2 text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+                Demo data includes Alice (in progress), Robert (ready), Maria (completed), and
+                empty-start patients Helen and James.
+              </p>
+            ) : null}
           </div>
-          <div className="w-full tablet:w-[24rem]">
-            <PatientSearch value={query} onChange={setQuery} />
+          <div className="flex w-full flex-col gap-3 tablet:w-auto tablet:flex-row tablet:items-center">
+            <div className="w-full tablet:w-[24rem]">
+              <PatientSearch value={query} onChange={setQuery} />
+            </div>
+            {isAdmin ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => setAddPatientOpen(true)}
+                className="min-h-[2.75rem] whitespace-nowrap"
+              >
+                Add patient
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -238,6 +297,79 @@ export function PatientRosterContainer() {
                 </>
               ) : (
                 "Start Prep"
+              )}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal open={addPatientOpen} onOpenChange={(open) => !open && handleCloseAddPatient()}>
+        <ModalContent>
+          <ModalHeader>
+            <ModalTitle>Add Patient</ModalTitle>
+            <ModalDescription>
+              Create a new resident in the facility roster for testing or intake.
+            </ModalDescription>
+          </ModalHeader>
+
+          <div className="space-y-4 px-6 pb-2">
+            {createPatient.isError ? (
+              <Alert variant="error" onDismiss={() => createPatient.reset()}>
+                {createPatient.error?.message ?? "Failed to add patient. Please try again."}
+              </Alert>
+            ) : null}
+
+            <Input
+              label="Full name"
+              value={newPatientName}
+              onChange={(e) => setNewPatientName(e.target.value)}
+              placeholder="e.g., Evelyn Carter"
+              required
+            />
+            <Input
+              label="MRN"
+              value={newPatientMrn}
+              onChange={(e) => setNewPatientMrn(e.target.value)}
+              placeholder="e.g., MRN-10006"
+              required
+            />
+            <Input
+              label="Date of birth"
+              type="date"
+              value={newPatientDob}
+              onChange={(e) => setNewPatientDob(e.target.value)}
+              required
+            />
+            <Input
+              label="Room"
+              value={newPatientRoom}
+              onChange={(e) => setNewPatientRoom(e.target.value)}
+              placeholder="e.g., 106B"
+            />
+          </div>
+
+          <ModalFooter>
+            <ModalClose asChild>
+              <Button variant="outline" disabled={createPatient.isPending}>
+                Cancel
+              </Button>
+            </ModalClose>
+            <Button
+              onClick={handleCreatePatient}
+              disabled={
+                createPatient.isPending ||
+                !newPatientName.trim() ||
+                !newPatientMrn.trim() ||
+                !newPatientDob
+              }
+            >
+              {createPatient.isPending ? (
+                <>
+                  <Spinner size="sm" className="mr-2" />
+                  Adding...
+                </>
+              ) : (
+                "Add patient"
               )}
             </Button>
           </ModalFooter>
