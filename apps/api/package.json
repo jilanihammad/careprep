@@ -9,7 +9,8 @@
     "start": "node dist/index.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:openai-smoke": "vitest run src/__tests__/openai-live-smoke.test.ts"
   },
   "dependencies": {
     "@careprep/db": "workspace:*",

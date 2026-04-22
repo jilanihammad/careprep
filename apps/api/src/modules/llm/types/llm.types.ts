@@ -112,9 +112,9 @@ export interface SummaryInput {
 }
 
 export interface SummaryResult {
-  summary: string;
-  keyFindings: string[];
-  urgencyLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  summary?: string;
+  keyFindings?: string[];
+  urgencyLevel?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   clinicalSynthesis?: {
     keyFindings?: string[];
     urgencyRationale?: string[];

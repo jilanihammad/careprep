@@ -106,6 +106,23 @@ Then verify in the app:
 3. AI-off mode produces truthful checklist/summary trust messaging.
 4. Blocked summary flow still blocks on deterministic guardrails.
 
+## Optional Live OpenAI Smoke Check
+
+Use this only outside CI and only with a real backend-only OpenAI key:
+
+```bash
+OPENAI_SMOKE=true \
+LLM_ADAPTER=openai \
+OPENAI_API_KEY=sk-... \
+pnpm --filter @careprep/api test:openai-smoke
+```
+
+Expected outcome:
+
+- the checklist smoke test returns `provider=openai`, `outcome=success`, and no fallback
+- the summary smoke test returns `provider=openai`, `outcome=success`, and populated `clinicalSynthesis` plus communication drafts
+- no frontend secret exposure is involved; the key remains API-only
+
 ## Support Triage
 
 ### “AI suggestions disappeared”

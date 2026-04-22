@@ -111,7 +111,7 @@ describe("MockAdapter", () => {
   it("returns structured summary response", async () => {
     const resp = await adapter.generateSummary("Patient reports moderate pain");
     expect(resp.data.summary).toBeTruthy();
-    expect(resp.data.keyFindings.length).toBeGreaterThan(0);
+    expect(resp.data.keyFindings?.length ?? 0).toBeGreaterThan(0);
     expect(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).toContain(resp.data.urgencyLevel);
   });
 

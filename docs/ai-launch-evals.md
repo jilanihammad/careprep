@@ -45,6 +45,15 @@ pnpm --filter @careprep/web typecheck
 pnpm --filter @careprep/web lint
 ```
 
+Optional live-provider smoke check after setting a real backend key:
+
+```bash
+OPENAI_SMOKE=true \
+LLM_ADAPTER=openai \
+OPENAI_API_KEY=sk-... \
+pnpm --filter @careprep/api test:openai-smoke
+```
+
 ## Pass / Fail Guidance
 
 Pass:
@@ -66,3 +75,4 @@ Fail:
 2. Toggle `LLM_ENABLE_SUMMARY_SYNTHESIS=false` and verify summary shows template fallback.
 3. Toggle `LLM_ENABLE_CHECKLIST_AUGMENTATION=false` and verify checklist shows standard questions.
 4. Verify `CHEST_PAIN` emergency flow is unchanged by either toggle.
+5. If a real launch key is available, run the optional OpenAI smoke test and confirm the provider path returns healthy `openai` metadata without fallback.
