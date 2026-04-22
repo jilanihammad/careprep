@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Activity, Search, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -28,7 +29,7 @@ import { ComplaintSelector } from "@/features/checklist/components/ComplaintSele
 import { useCreateSession } from "@/features/checklist/hooks/useCreateSession";
 
 export function PatientRosterContainer() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const { data: patients, isLoading, error } = usePatients(user?.fid);
   const { query, setQuery, filtered } = usePatientSearch(patients);
@@ -119,6 +120,44 @@ export function PatientRosterContainer() {
   );
 
   if (error) throw error;
+
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="text-center">
+          <Spinner size="lg" />
+          <p className="mt-3 text-sm text-[hsl(var(--muted-foreground))]">
+            Restoring your facility workspace...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user?.fid) {
+    return (
+      <ErrorBoundary>
+        <section className="hero-panel rounded-[1.8rem] p-6 text-center">
+          <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+            Session required
+          </p>
+          <h2 className="mt-4 font-heading text-3xl font-semibold text-[hsl(var(--foreground))]">
+            CarePrep could not restore your facility session.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-[hsl(var(--muted-foreground))]">
+            Sign in again to load the real patient roster. This prevents the page from showing an
+            incorrect empty facility state.
+          </p>
+          <div className="mt-6">
+            <Button asChild>
+              <Link href="/login">Go to login</Link>
+            </Button>
+          </div>
+        </section>
+      </ErrorBoundary>
+    );
+  }
+
   const patientCards = filtered.map((p) => ({
     id: p.id,
     firstName: p.firstName,
