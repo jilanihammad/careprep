@@ -12,6 +12,12 @@ bd close <id>         # Complete work
 bd sync               # Sync with git
 ```
 
+## Obsidian Vault
+
+- CarePrep's Obsidian vault lives at `/Users/jilani/DocAppVault/DocApp`
+- That folder is the vault root because it contains `.obsidian`
+- Use this path when referencing or syncing CarePrep notes and launch context
+
 ## Landing the Plane (Session Completion)
 
 **When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
@@ -37,4 +43,3 @@ bd sync               # Sync with git
 - NEVER stop before pushing - that leaves work stranded locally
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
-
