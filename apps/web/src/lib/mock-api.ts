@@ -869,9 +869,15 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
 
     const categoryId = String(body.complaintCategoryId ?? "");
     const category = db.categories.find((item) => item.id === categoryId);
+    const chiefComplaintText = String(body.chiefComplaintText ?? "").trim();
     session.complaintCategoryId = categoryId;
+    session.chiefComplaintText =
+      chiefComplaintText || category?.label || session.chiefComplaintText;
     session.checklist = buildChecklist(category?.label ?? "General Assessment");
-    session.readiness = readinessFor(session.checklist, session.responses?.answers ?? {});
+    session.responses = { version: 1, answers: {} };
+    session.readiness = readinessFor(session.checklist, {});
+    session.summaryText = null;
+    session.handoffText = null;
     session.updatedAt = new Date().toISOString();
 
     const patient = db.patients.find((item) => item.id === session.patientId);

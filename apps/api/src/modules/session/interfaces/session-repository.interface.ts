@@ -13,12 +13,15 @@ export interface CreateSessionData {
 
 export interface UpdateSessionData {
   status?: string;
+  chiefComplaintText?: string;
   complaintCategoryId?: string;
   checklistJson?: unknown;
   responsesJson?: unknown;
   readinessJson?: unknown;
-  summaryText?: string;
-  handoffText?: string;
+  synthesisJson?: unknown;
+  clinicianRecommendation?: string | null;
+  summaryText?: string | null;
+  handoffText?: string | null;
   completedAt?: Date;
   durationSeconds?: number;
   promptVersion?: string;

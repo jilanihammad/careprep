@@ -4,22 +4,35 @@ import { useEffect, useCallback, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Alert } from "@/components/ui/alert";
 import { AiTrustNotice } from "@/components/ai-trust-notice";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
+import {
+  Modal,
+  ModalClose,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@/components/ui/modal";
+import { Input } from "@/components/ui/input";
 import { useAutosave } from "@/hooks/use-autosave";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAuth } from "@/providers/auth-provider";
 import { getChecklistTrustState } from "@/lib/ai-trust";
 import { ChecklistHeader } from "../components/ChecklistHeader";
+import { ComplaintSelector } from "../components/ComplaintSelector";
 import { ChecklistSection } from "../components/ChecklistSection";
 import { EmergencyBanner } from "../components/EmergencyBanner";
 import { ReadinessStrip } from "../components/ReadinessStrip";
+import { useSelectComplaint } from "../hooks/useSelectComplaint";
 import { useSession } from "../hooks/useSession";
 import { useSaveResponses } from "../hooks/useChecklist";
 import { useGuardrails } from "../hooks/useGuardrails";
 import { useReadiness } from "../hooks/useReadiness";
-import { useChecklistStore } from "../stores/checklist.store";
+import { cancelDebouncedSave, useChecklistStore } from "../stores/checklist.store";
 import { apiClient } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import type { ReadinessState } from "@careprep/shared";
@@ -35,16 +48,39 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const { data: session, isLoading, error } = useSession(sessionId);
   const { data: guardrails } = useGuardrails(sessionId);
   const saveResponses = useSaveResponses();
+  const selectComplaint = useSelectComplaint();
   const store = useChecklistStore();
   const localReadiness = useReadiness(store.sections, store.responses);
   const [guardrailError, setGuardrailError] = useState<string | null>(null);
+  const [complaintModalOpen, setComplaintModalOpen] = useState(false);
+  const [pendingComplaintText, setPendingComplaintText] = useState("");
+  const [pendingComplaintCategoryId, setPendingComplaintCategoryId] = useState<string | null>(null);
 
   // Initialize store when session data loads
   useEffect(() => {
-    if (session?.checklist && session.id !== store.sessionId) {
+    if (!session?.checklist) return;
+
+    const storeQuestionIds = store.sections.flatMap((section) =>
+      section.questions.map((question) => question.id),
+    );
+    const sessionQuestionIds = session.checklist.sections.flatMap((section) =>
+      section.questions.map((question) => question.id),
+    );
+    const checklistChanged =
+      session.id !== store.sessionId ||
+      storeQuestionIds.length !== sessionQuestionIds.length ||
+      storeQuestionIds.some((questionId, index) => questionId !== sessionQuestionIds[index]);
+
+    if (checklistChanged) {
       store.init(session.id, session.checklist.sections, session.responses?.answers ?? {});
     }
   }, [session, store]);
+
+  useEffect(() => {
+    if (!session) return;
+    setPendingComplaintText(session.chiefComplaintText);
+    setPendingComplaintCategoryId(session.complaintCategoryId);
+  }, [session]);
 
   const handleSave = useCallback(async () => {
     if (!store.sessionId || !store.dirty) return;
@@ -89,6 +125,24 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const handleAcknowledgeEmergency = useCallback(() => {
     store.acknowledgeEmergency(user?.sub ?? "unknown", user?.role ?? "nurse");
   }, [store, user]);
+
+  const handleChangeComplaint = useCallback(async () => {
+    if (!pendingComplaintCategoryId) return;
+
+    try {
+      cancelDebouncedSave();
+      await selectComplaint.mutateAsync({
+        sessionId,
+        complaintCategoryId: pendingComplaintCategoryId,
+        chiefComplaintText: pendingComplaintText.trim() || "General assessment",
+      });
+      store.reset();
+      setComplaintModalOpen(false);
+      setGuardrailError(null);
+    } catch {
+      setGuardrailError("Could not update the complaint. Please try again.");
+    }
+  }, [pendingComplaintCategoryId, pendingComplaintText, selectComplaint, sessionId, store]);
 
   const handleProceedToSummary = useCallback(async () => {
     try {
@@ -146,6 +200,10 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
           room={session.patientRoom ?? "--"}
           mrn={session.patientMrn ?? "--"}
           hasEmergency={hasEmergency}
+          onEditComplaint={
+            session.status === "IN_PROGRESS" ? () => setComplaintModalOpen(true) : undefined
+          }
+          isUpdatingComplaint={selectComplaint.isPending}
         />
 
         <EmergencyBanner
@@ -224,6 +282,56 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
           </div>
         </div>
       </div>
+
+      <Modal open={complaintModalOpen} onOpenChange={setComplaintModalOpen}>
+        <ModalContent className="max-h-[80vh] overflow-y-auto">
+          <ModalHeader>
+            <ModalTitle>Change Complaint</ModalTitle>
+            <ModalDescription>
+              Updating the complaint regenerates the checklist for this session and clears the
+              current answers so the assessment stays clinically coherent.
+            </ModalDescription>
+          </ModalHeader>
+
+          <div className="space-y-4 px-6 pb-2">
+            {selectComplaint.isError ? (
+              <Alert variant="error" onDismiss={() => selectComplaint.reset()}>
+                {selectComplaint.error?.message ?? "Failed to update the complaint."}
+              </Alert>
+            ) : null}
+
+            <ComplaintSelector
+              selected={pendingComplaintCategoryId}
+              onSelect={(category) => setPendingComplaintCategoryId(category.id)}
+            />
+
+            <Input
+              label="Chief Complaint"
+              value={pendingComplaintText}
+              onChange={(event) => setPendingComplaintText(event.target.value)}
+              placeholder="Describe the current concern..."
+            />
+          </div>
+
+          <ModalFooter>
+            <ModalClose asChild>
+              <Button variant="outline" disabled={selectComplaint.isPending}>
+                Cancel
+              </Button>
+            </ModalClose>
+            <Button
+              onClick={() => void handleChangeComplaint()}
+              disabled={
+                selectComplaint.isPending ||
+                !pendingComplaintCategoryId ||
+                !pendingComplaintText.trim()
+              }
+            >
+              {selectComplaint.isPending ? "Updating..." : "Regenerate checklist"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </ErrorBoundary>
   );
 }

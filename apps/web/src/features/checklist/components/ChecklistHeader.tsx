@@ -1,5 +1,6 @@
-import { AlertTriangle, User, Stethoscope } from "lucide-react";
+import { AlertTriangle, PencilLine, User, Stethoscope } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { ChecklistHeaderProps } from "../types/checklist.types";
 
 export function ChecklistHeader({
@@ -8,6 +9,8 @@ export function ChecklistHeader({
   room,
   mrn,
   hasEmergency,
+  onEditComplaint,
+  isUpdatingComplaint,
 }: ChecklistHeaderProps) {
   return (
     <div className="hero-panel space-y-5 rounded-[1.8rem] p-5 tablet:p-6">
@@ -42,11 +45,26 @@ export function ChecklistHeader({
       </div>
 
       <div className="rounded-[1.5rem] border border-[hsl(var(--border))] bg-[linear-gradient(135deg,hsl(var(--primary-soft)),hsl(var(--card)))] p-5 shadow-card">
-        <div className="flex items-center gap-2">
-          <Stethoscope className="h-4 w-4 text-[hsl(var(--clinical))]" />
-          <p className="text-xs font-semibold uppercase tracking-wider text-[hsl(var(--clinical))]">
-            Chief Complaint
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Stethoscope className="h-4 w-4 text-[hsl(var(--clinical))]" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-[hsl(var(--clinical))]">
+              Chief Complaint
+            </p>
+          </div>
+          {onEditComplaint ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onEditComplaint}
+              disabled={isUpdatingComplaint}
+              className="gap-1.5"
+            >
+              <PencilLine className="h-3.5 w-3.5" />
+              {isUpdatingComplaint ? "Updating..." : "Change complaint"}
+            </Button>
+          ) : null}
         </div>
         <p className="mt-3 font-heading text-2xl font-semibold text-[hsl(var(--foreground))]">
           {complaint}

@@ -13,6 +13,7 @@ export interface CreateSessionInput {
 
 export interface SelectComplaintInput {
   complaintCategoryId: string;
+  chiefComplaintText?: string;
 }
 
 export interface UpdateResponseInput {

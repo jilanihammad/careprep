@@ -99,7 +99,7 @@ describe("AI trust state helpers", () => {
       }),
     );
 
-    expect(trust.title).toBe("Template fallback in use");
+    expect(trust.title).toBe("Using standard drafting");
     expect(trust.tone).toBe("disabled");
   });
 

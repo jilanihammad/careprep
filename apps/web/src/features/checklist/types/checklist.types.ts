@@ -26,6 +26,8 @@ export interface ChecklistHeaderProps {
   room: string;
   mrn: string;
   hasEmergency: boolean;
+  onEditComplaint?: () => void;
+  isUpdatingComplaint?: boolean;
 }
 
 export interface ChecklistSectionProps {

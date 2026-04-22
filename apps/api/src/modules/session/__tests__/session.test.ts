@@ -249,6 +249,47 @@ describe("SessionService", () => {
     expect(repo.update).not.toHaveBeenCalled();
     expect(result.checklist?.sections[0]?.questions[0]?.id).toBe("q1");
   });
+
+  it("changes complaint text and clears stale answers when regenerating a checklist", async () => {
+    const existingSession = makeSession({
+      checklistJson: makeChecklistData(),
+      responsesJson: {
+        schema_version: 1,
+        answers: {
+          q1: { value: "Old answer", answeredAt: new Date("2025-01-01").toISOString() },
+        },
+      },
+      providerMetadata: { version: 1, idempotencyKey: "key-001" },
+    });
+    vi.mocked(repo.findById).mockResolvedValue(existingSession);
+    vi.mocked(repo.findCategoryCode).mockResolvedValue("FALL");
+    vi.mocked(repo.update).mockResolvedValue(
+      makeSession({
+        complaintCategoryId: "cat-002",
+        chiefComplaintText: "Resident fell during transfer",
+        checklistJson: makeChecklistData(),
+        responsesJson: { schema_version: 1, answers: {} },
+      }),
+    );
+
+    await service.selectComplaint("sess-001", "fac-001", {
+      complaintCategoryId: "cat-002",
+      chiefComplaintText: "Resident fell during transfer",
+    });
+
+    expect(repo.update).toHaveBeenCalledWith(
+      "sess-001",
+      "fac-001",
+      expect.objectContaining({
+        complaintCategoryId: "cat-002",
+        chiefComplaintText: "Resident fell during transfer",
+        responsesJson: { schema_version: 1, answers: {} },
+        summaryText: null,
+        handoffText: null,
+      }),
+      1,
+    );
+  });
 });
 
 // ============================

@@ -91,6 +91,8 @@ export class SessionService implements ISessionService {
     const session = await this.requireSession(id, facilityId);
     this.requireStatus(session, "IN_PROGRESS");
 
+    const chiefComplaintText = input.chiefComplaintText?.trim() || session.chiefComplaintText;
+
     // Resolve complaint category code from the DB (e.g. "OTHER", "CHEST_PAIN")
     const selectCategoryCode =
       (await this.repo.findCategoryCode(input.complaintCategoryId)) ?? "OTHER";
@@ -100,7 +102,7 @@ export class SessionService implements ISessionService {
       sessionId: id,
       facilityId,
       complaintCategory: selectCategoryCode,
-      chiefComplaintText: session.chiefComplaintText,
+      chiefComplaintText,
       mode: session.mode,
       priority: session.priority,
       patientId: session.patientId,
@@ -120,8 +122,18 @@ export class SessionService implements ISessionService {
       id,
       facilityId,
       {
+        chiefComplaintText,
         complaintCategoryId: input.complaintCategoryId,
         checklistJson: checklistData,
+        responsesJson: {
+          schema_version: 1,
+          answers: {},
+        },
+        readinessJson: null,
+        synthesisJson: null,
+        clinicianRecommendation: null,
+        summaryText: null,
+        handoffText: null,
         providerMetadata: {
           ...meta,
           aiChecklist: result.runtime,

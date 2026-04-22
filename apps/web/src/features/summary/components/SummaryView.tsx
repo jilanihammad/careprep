@@ -62,7 +62,7 @@ export function SummaryView({
               Provider prep for {summary.sourceFacts.chiefComplaint}
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-[hsl(var(--muted-foreground))]">
-              Deterministic findings stay visible, clinician recommendation stays editable, and AI
+              Structured findings stay visible, clinician recommendation stays editable, and AI
               only shapes the narrative and provider-facing drafts.
             </p>
           </div>
@@ -75,7 +75,7 @@ export function SummaryView({
               value={
                 summary.provenance.provider
                   ? `${summary.provenance.provider} · ${summary.provenance.model ?? "launch"}`
-                  : "Deterministic only"
+                  : "Standard drafting only"
               }
             />
             <div className="flex flex-wrap gap-2 pt-1">
@@ -83,7 +83,7 @@ export function SummaryView({
                 {summary.state === "READY" ? "Artifact ready" : formatState(summary.state)}
               </Badge>
               <Badge variant={fallbackActive ? "warning" : "info"}>
-                {fallbackActive ? "Fallback active" : "AI assisted"}
+                {fallbackActive ? "Standard drafting" : "AI assisted"}
               </Badge>
               <Badge variant="info">v{summary.provenance.version}</Badge>
             </div>
@@ -130,7 +130,7 @@ export function SummaryView({
                 <div className="grid gap-4 tablet:grid-cols-2">
                   <FactListCard
                     title="Key findings"
-                    subtitle="Deterministic facts phrased for a provider."
+                    subtitle="Structured facts phrased for a provider."
                     items={summary.clinicalSynthesis.keyFindings.items}
                   />
                   <FactListCard
@@ -153,7 +153,7 @@ export function SummaryView({
                 title="Missing critical data"
                 tone={summary.guardrails.missingCriticalData.length > 0 ? "warning" : "calm"}
                 icon={AlertTriangle}
-                helper="Deterministic guardrail output from the readiness engine."
+                helper="Structured guardrail output from the readiness engine."
                 items={
                   summary.guardrails.missingCriticalData.length > 0
                     ? summary.guardrails.missingCriticalData.map((item) => item.label)
@@ -161,10 +161,10 @@ export function SummaryView({
                 }
               />
               <GuardrailCard
-                title="Deterministic context"
+                title="Structured context"
                 tone={summary.guardrails.warnings.length > 0 ? "neutral" : "calm"}
                 icon={ShieldCheck}
-                helper="Known facts the app assembled before any generation."
+                helper="Known facts CarePrep assembled before any AI drafting."
                 items={
                   summary.sourceFacts.urgencySupportFacts.length > 0
                     ? summary.sourceFacts.urgencySupportFacts
@@ -197,8 +197,8 @@ export function SummaryView({
               />
               <BoundaryRow
                 icon={ShieldCheck}
-                label="Deterministic facts"
-                body="Missing critical data, readiness status, and assembled bedside facts."
+                label="Structured facts"
+                body="Missing critical data, readiness status, and bedside facts assembled by CarePrep."
               />
               <BoundaryRow
                 icon={ClipboardList}
@@ -292,7 +292,7 @@ function DraftPanel({
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={draft.state === "generated" ? "info" : "warning"}>
-            {draft.state === "generated" ? "AI phrasing" : "Template fallback"}
+            {draft.state === "generated" ? "AI wording" : "Standard template"}
           </Badge>
           <Button variant="outline" size="sm" onClick={() => onCopy(id, draft.text)} className="gap-1.5">
             <Copy className="h-3.5 w-3.5" />
@@ -503,8 +503,8 @@ function SourceBadge({ source }: { source: SummaryContentSource }) {
       : source === "clinician_authored"
         ? "Clinician"
         : source === "template_fallback"
-          ? "Fallback"
-          : "Deterministic";
+          ? "Template"
+          : "System";
   return <Badge variant="info">{label}</Badge>;
 }
 

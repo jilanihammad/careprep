@@ -78,9 +78,15 @@ export class SessionRepository implements ISessionRepository {
 
     const updatePayload: Record<string, unknown> = {};
     if (data.status !== undefined) updatePayload.status = data.status;
+    if (data.chiefComplaintText !== undefined) updatePayload.chiefComplaintText = data.chiefComplaintText;
+    if (data.complaintCategoryId !== undefined) updatePayload.complaintCategoryId = data.complaintCategoryId;
     if (data.checklistJson !== undefined) updatePayload.checklistJson = data.checklistJson;
     if (data.responsesJson !== undefined) updatePayload.responsesJson = data.responsesJson;
     if (data.readinessJson !== undefined) updatePayload.readinessJson = data.readinessJson;
+    if (data.synthesisJson !== undefined) updatePayload.synthesisJson = data.synthesisJson;
+    if (data.clinicianRecommendation !== undefined) {
+      updatePayload.clinicianRecommendation = data.clinicianRecommendation;
+    }
     if (data.summaryText !== undefined) updatePayload.summaryText = data.summaryText;
     if (data.handoffText !== undefined) updatePayload.handoffText = data.handoffText;
     if (data.completedAt !== undefined) updatePayload.completedAt = data.completedAt;

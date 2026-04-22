@@ -169,8 +169,9 @@ describe("SummaryView", () => {
     expect(screen.getByText("AI-generated synthesis")).toBeInTheDocument();
     expect(screen.getByText("Trust boundaries")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "SBAR" })).toBeInTheDocument();
-    expect(screen.getByText("Fallback active")).toBeInTheDocument();
+    expect(screen.getByText("Standard drafting")).toBeInTheDocument();
     expect(screen.getAllByText("Clinician").length).toBeGreaterThan(0);
+    expect(screen.getByText("Structured facts")).toBeInTheDocument();
   });
 
   it("shows an explicit generation-blocked state when no artifact exists", () => {

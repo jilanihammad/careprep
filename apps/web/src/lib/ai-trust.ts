@@ -60,16 +60,16 @@ export function getSummaryTrustState(provenance: SummaryProvenance): AiTrustStat
   if (provenance.outcome === "disabled" || provenance.fallbackReason === "deterministic_only") {
     return {
       tone: "disabled",
-      title: "Template fallback in use",
-      description: "AI synthesis is turned off. CarePrep is using deterministic and template-safe output.",
+      title: "Using standard drafting",
+      description: "AI synthesis is off for this summary. CarePrep is using built-in clinical drafting instead.",
     };
   }
 
   if (provenance.fallbackUsed || provenance.outcome === "fallback" || provenance.providerState === "unavailable") {
     return {
       tone: "fallback",
-      title: "Template fallback in use",
-      description: "AI suggestions are unavailable for part of this summary. Core provider-ready output is still available.",
+      title: "Using standard drafting for part of this summary",
+      description: "Some provider-ready wording came from built-in templates, while core clinical facts remain available.",
     };
   }
 
