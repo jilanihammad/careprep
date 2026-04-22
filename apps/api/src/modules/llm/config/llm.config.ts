@@ -2,6 +2,8 @@
  * LLM module configuration — provider settings, fallback order, token budgets.
  */
 
+import type { OpenAIReasoningEffort } from "../adapters/openai.adapter.js";
+
 const LAUNCH_SUPPORTED_PROVIDERS = ["mock", "openai"] as const;
 type LaunchProvider = (typeof LAUNCH_SUPPORTED_PROVIDERS)[number];
 
@@ -28,6 +30,10 @@ export interface LLMConfig {
       checklist: string;
       summary?: string;
       handoff: string;
+    };
+    reasoning?: {
+      summary: OpenAIReasoningEffort | null;
+      handoff: OpenAIReasoningEffort | null;
     };
   };
   circuitBreaker: {
@@ -113,6 +119,10 @@ export function loadLLMConfig(): LLMConfig {
         summary: process.env.OPENAI_MODEL_SUMMARY?.trim() || "gpt-4.1-mini",
         handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
       },
+      reasoning: {
+        summary: parseOpenAIReasoningEffort(process.env.OPENAI_REASONING_EFFORT_SUMMARY, warnings),
+        handoff: parseOpenAIReasoningEffort(process.env.OPENAI_REASONING_EFFORT_HANDOFF, warnings),
+      },
     },
     circuitBreaker: {
       failureThreshold: 3,
@@ -133,6 +143,30 @@ export function loadLLMConfig(): LLMConfig {
     warnings,
   };
 }
+
+function parseOpenAIReasoningEffort(
+  value: string | undefined,
+  warnings: string[],
+): OpenAIReasoningEffort | null {
+  if (!value) return null;
+  const normalized = value.trim().toLowerCase();
+  if (OPENAI_REASONING_EFFORTS.includes(normalized as OpenAIReasoningEffort)) {
+    return normalized as OpenAIReasoningEffort;
+  }
+  warnings.push(
+    `Unsupported OpenAI reasoning effort "${value}" requested. Ignoring reasoning override.`,
+  );
+  return null;
+}
+
+const OPENAI_REASONING_EFFORTS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const;
 
 function parseBooleanEnv(value: string | undefined, defaultValue: boolean): boolean {
   if (!value) return defaultValue;

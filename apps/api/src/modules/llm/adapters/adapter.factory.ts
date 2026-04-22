@@ -4,7 +4,11 @@
 
 import type { ILLMAdapter } from "../interfaces/llm-adapter.interface.js";
 import { MockAdapter } from "./mock.adapter.js";
-import { OpenAIAdapter, type OpenAIAdapterConfig } from "./openai.adapter.js";
+import {
+  OpenAIAdapter,
+  type OpenAIAdapterConfig,
+  type OpenAIReasoningEffort,
+} from "./openai.adapter.js";
 import { GeminiAdapter } from "./gemini.adapter.js";
 
 export interface AdapterFactoryConfig {
@@ -23,6 +27,10 @@ const adapterRegistry: Record<string, (config?: AdapterFactoryConfig) => ILLMAda
           summary: process.env.OPENAI_MODEL_SUMMARY?.trim() || "gpt-4.1-mini",
           handoff: process.env.OPENAI_MODEL_HANDOFF?.trim() || "gpt-4.1-mini",
         },
+        reasoning: {
+          summary: normalizeReasoningEffort(process.env.OPENAI_REASONING_EFFORT_SUMMARY),
+          handoff: normalizeReasoningEffort(process.env.OPENAI_REASONING_EFFORT_HANDOFF),
+        },
       },
     ),
   gemini: () => new GeminiAdapter(),
@@ -40,4 +48,12 @@ export function createAdapter(name: string, config?: AdapterFactoryConfig): ILLM
 
 export function listAdapters(): string[] {
   return Object.keys(adapterRegistry);
+}
+
+function normalizeReasoningEffort(value: string | undefined): OpenAIReasoningEffort | null {
+  if (!value) return null;
+  const normalized = value.trim().toLowerCase();
+  return ["none", "minimal", "low", "medium", "high", "xhigh"].includes(normalized)
+    ? (normalized as OpenAIReasoningEffort)
+    : null;
 }

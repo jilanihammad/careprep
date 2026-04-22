@@ -16,8 +16,15 @@ import { getActivePrompt, renderPrompt, listPrompts } from "../prompts/prompt-re
 import { validateEnv } from "@careprep/shared";
 import { z } from "zod";
 
-function makeConfig(overrides: Partial<LLMConfig> = {}): LLMConfig {
-  return {
+type ConfigOverrides = Partial<Omit<LLMConfig, "openai">> & {
+  openai?: Omit<Partial<LLMConfig["openai"]>, "models" | "reasoning"> & {
+    models?: Partial<LLMConfig["openai"]["models"]>;
+    reasoning?: Partial<NonNullable<LLMConfig["openai"]["reasoning"]>>;
+  };
+};
+
+function makeConfig(overrides: ConfigOverrides = {}): LLMConfig {
+  const base: LLMConfig = {
     activeProvider: "mock",
     fallbackOrder: ["mock"],
     primaryTimeoutMs: 6000,
@@ -38,14 +45,56 @@ function makeConfig(overrides: Partial<LLMConfig> = {}): LLMConfig {
       baseUrl: "https://api.openai.com/v1",
       models: {
         checklist: "gpt-4.1-mini",
+        summary: "gpt-4.1-mini",
         handoff: "gpt-4.1-mini",
+      },
+      reasoning: {
+        summary: null,
+        handoff: null,
       },
     },
     circuitBreaker: { failureThreshold: 3, cooldownMs: 300_000 },
     tokenBudgets: { classification: 200, checklist: 1000, summary: 1500, handoff: 1000 },
     temperatures: { classification: 0.1, checklist: 0.3, summary: 0.4, handoff: 0.2 },
     warnings: [],
+  };
+
+  return {
+    ...base,
     ...overrides,
+    capabilities: {
+      ...base.capabilities,
+      ...overrides.capabilities,
+    },
+    controls: {
+      ...base.controls,
+      ...overrides.controls,
+    },
+    openai: {
+      ...base.openai,
+      ...overrides.openai,
+      models: {
+        checklist: overrides.openai?.models?.checklist ?? base.openai.models.checklist,
+        summary: overrides.openai?.models?.summary ?? base.openai.models.summary,
+        handoff: overrides.openai?.models?.handoff ?? base.openai.models.handoff,
+      },
+      reasoning: {
+        summary: overrides.openai?.reasoning?.summary ?? base.openai.reasoning?.summary ?? null,
+        handoff: overrides.openai?.reasoning?.handoff ?? base.openai.reasoning?.handoff ?? null,
+      },
+    },
+    circuitBreaker: {
+      ...base.circuitBreaker,
+      ...overrides.circuitBreaker,
+    },
+    tokenBudgets: {
+      ...base.tokenBudgets,
+      ...overrides.tokenBudgets,
+    },
+    temperatures: {
+      ...base.temperatures,
+      ...overrides.temperatures,
+    },
   };
 }
 
@@ -79,7 +128,10 @@ afterEach(() => {
   delete process.env.OPENAI_API_KEY;
   delete process.env.OPENAI_BASE_URL;
   delete process.env.OPENAI_MODEL_CHECKLIST;
+  delete process.env.OPENAI_MODEL_SUMMARY;
   delete process.env.OPENAI_MODEL_HANDOFF;
+  delete process.env.OPENAI_REASONING_EFFORT_SUMMARY;
+  delete process.env.OPENAI_REASONING_EFFORT_HANDOFF;
 });
 
 // ============================
@@ -433,6 +485,168 @@ describe("LLMService", () => {
     expect(requestBody.messages[1].content).toContain("\"allergiesSummary\": \"NKDA\"");
   });
 
+  it("uses the Responses API for summary generation and normalizes usage metadata", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: "gpt-5.4-nano",
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  clinicalSynthesis: {
+                    keyFindings: ["Left hip pain after unwitnessed fall"],
+                    urgencyRationale: ["New inability to bear weight"],
+                    conciseNarrative: "Resident had an unwitnessed fall with new left hip pain.",
+                  },
+                  communication: {
+                    sbar: {
+                      situation: "Calling about an unwitnessed fall with hip pain.",
+                      background: "Prior near fall yesterday.",
+                      assessment: "Unable to bear weight without assistance.",
+                    },
+                    messageDraft: {
+                      opening: "Requesting provider guidance for a resident after a fall.",
+                      clinicalUpdate: "Resident now reports left hip pain and cannot bear weight.",
+                    },
+                    chartNoteDraft: {
+                      subjective: "Resident reports left hip pain after fall.",
+                      objective: "Unable to bear weight without assistance.",
+                      assessment: "Change in condition after unwitnessed fall.",
+                    },
+                  },
+                }),
+              },
+            ],
+          },
+        ],
+        usage: { input_tokens: 42, output_tokens: 18, total_tokens: 60 },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai"],
+        openai: {
+          apiKey: "test-key",
+          baseUrl: "https://api.openai.com/v1",
+          models: { summary: "gpt-5.4-nano" },
+          reasoning: { summary: "high" },
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateSummary("Resident fell and now has left hip pain");
+    expect(result.provider).toBe("openai");
+    expect(result.model).toBe("gpt-5.4-nano");
+    expect(result.promptId).toBe("generate-summary");
+    expect(result.promptTokens).toBe(42);
+    expect(result.completionTokens).toBe(18);
+    expect(result.totalTokens).toBe(60);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://api.openai.com/v1/responses");
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.instructions).toContain("clinical communication assistant");
+    expect(requestBody.input).toContain("Resident fell and now has left hip pain");
+    expect(requestBody.store).toBe(false);
+    expect(requestBody.reasoning).toEqual({ effort: "high" });
+    expect(requestBody.text.format.type).toBe("json_schema");
+    expect(requestBody.text.format.strict).toBe(true);
+    expect(requestBody.text.format.name).toBe("careprep_summary");
+  });
+
+  it("uses the Responses API for handoff generation", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: "gpt-5.4-nano",
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  situation: "Calling about new left hip pain after a fall.",
+                  background: "Unwitnessed fall earlier this shift.",
+                  assessment: "Unable to bear weight without assistance.",
+                  recommendation: "Request evaluation guidance.",
+                }),
+              },
+            ],
+          },
+        ],
+        usage: { input_tokens: 15, output_tokens: 9, total_tokens: 24 },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai"],
+        openai: {
+          apiKey: "test-key",
+          baseUrl: "https://api.openai.com/v1",
+          models: { handoff: "gpt-5.4-nano" },
+          reasoning: { handoff: "medium" },
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    const result = await service.generateHandoff("Unwitnessed fall with left hip pain");
+    expect(result.provider).toBe("openai");
+    expect(result.promptId).toBe("generate-handoff");
+    expect(result.data.assessment).toContain("Unable to bear weight");
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.reasoning).toEqual({ effort: "medium" });
+    expect(requestBody.text.format.name).toBe("careprep_handoff");
+    expect(requestBody.store).toBe(false);
+  });
+
+  it("maps incomplete Responses payloads to invalid_response on the summary path", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: "gpt-5.4-nano",
+        status: "incomplete",
+        output: [],
+        usage: null,
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new LLMService(
+      makeConfig({
+        activeProvider: "openai",
+        fallbackOrder: ["openai"],
+        openai: {
+          apiKey: "test-key",
+          baseUrl: "https://api.openai.com/v1",
+        },
+      }),
+      new SafetyService(),
+      new FallbackService(baseConfig.circuitBreaker),
+    );
+
+    await expect(service.generateSummary("notes")).rejects.toThrow(
+      "All LLM providers failed for summary. No deterministic fallback available.",
+    );
+  });
+
   it("falls back to deterministic checklist output on invalid openai key", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
@@ -771,11 +985,15 @@ describe("LLM config", () => {
     process.env.LLM_ADAPTER = "openai";
     process.env.LLM_FALLBACK_ORDER = "openai,gemini,mock";
     process.env.OPENAI_API_KEY = "test-key";
+    process.env.OPENAI_REASONING_EFFORT_SUMMARY = "high";
+    process.env.OPENAI_REASONING_EFFORT_HANDOFF = "medium";
 
     const config = loadLLMConfig();
     expect(config.activeProvider).toBe("openai");
     expect(config.fallbackOrder).toEqual(["openai"]);
     expect(config.capabilities.classification).toBe(false);
+    expect(config.openai.reasoning?.summary).toBe("high");
+    expect(config.openai.reasoning?.handoff).toBe("medium");
   });
 
   it("downgrades unsupported launch providers to mock", () => {
@@ -785,6 +1003,14 @@ describe("LLM config", () => {
     expect(config.activeProvider).toBe("mock");
     expect(config.fallbackOrder).toEqual(["mock"]);
     expect(config.warnings[0]).toContain("Unsupported launch provider");
+  });
+
+  it("ignores unsupported OpenAI reasoning effort overrides", () => {
+    process.env.OPENAI_REASONING_EFFORT_SUMMARY = "turbo";
+
+    const config = loadLLMConfig();
+    expect(config.openai.reasoning?.summary).toBeNull();
+    expect(config.warnings.some((warning) => warning.includes("Unsupported OpenAI reasoning effort"))).toBe(true);
   });
 });
 

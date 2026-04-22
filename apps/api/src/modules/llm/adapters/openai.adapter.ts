@@ -27,7 +27,13 @@ export interface OpenAIAdapterConfig {
     summary?: string;
     handoff: string;
   };
+  reasoning?: {
+    summary?: OpenAIReasoningEffort | null;
+    handoff?: OpenAIReasoningEffort | null;
+  };
 }
+
+export type OpenAIReasoningEffort = "minimal" | "low" | "medium" | "high" | "none" | "xhigh";
 
 interface OpenAIChatCompletionResponse {
   model?: string;
@@ -42,6 +48,106 @@ interface OpenAIChatCompletionResponse {
     total_tokens?: number;
   };
 }
+
+interface OpenAIResponsesResponse {
+  model?: string;
+  status?: string;
+  output?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      text?: string;
+    }>;
+  }>;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+  };
+}
+
+interface StructuredSchemaConfig {
+  name: string;
+  schema: Record<string, unknown>;
+}
+
+const SUMMARY_RESPONSE_SCHEMA: StructuredSchemaConfig = {
+  name: "careprep_summary",
+  schema: {
+    type: "object",
+    properties: {
+      clinicalSynthesis: {
+        type: "object",
+        properties: {
+          keyFindings: {
+            type: "array",
+            items: { type: "string" },
+          },
+          urgencyRationale: {
+            type: "array",
+            items: { type: "string" },
+          },
+          conciseNarrative: { type: "string" },
+        },
+        required: ["keyFindings", "urgencyRationale", "conciseNarrative"],
+        additionalProperties: false,
+      },
+      communication: {
+        type: "object",
+        properties: {
+          sbar: {
+            type: "object",
+            properties: {
+              situation: { type: "string" },
+              background: { type: "string" },
+              assessment: { type: "string" },
+            },
+            required: ["situation", "background", "assessment"],
+            additionalProperties: false,
+          },
+          messageDraft: {
+            type: "object",
+            properties: {
+              opening: { type: "string" },
+              clinicalUpdate: { type: "string" },
+            },
+            required: ["opening", "clinicalUpdate"],
+            additionalProperties: false,
+          },
+          chartNoteDraft: {
+            type: "object",
+            properties: {
+              subjective: { type: "string" },
+              objective: { type: "string" },
+              assessment: { type: "string" },
+            },
+            required: ["subjective", "objective", "assessment"],
+            additionalProperties: false,
+          },
+        },
+        required: ["sbar", "messageDraft", "chartNoteDraft"],
+        additionalProperties: false,
+      },
+    },
+    required: ["clinicalSynthesis", "communication"],
+    additionalProperties: false,
+  },
+};
+
+const HANDOFF_RESPONSE_SCHEMA: StructuredSchemaConfig = {
+  name: "careprep_handoff",
+  schema: {
+    type: "object",
+    properties: {
+      situation: { type: "string" },
+      background: { type: "string" },
+      assessment: { type: "string" },
+      recommendation: { type: "string" },
+    },
+    required: ["situation", "background", "assessment", "recommendation"],
+    additionalProperties: false,
+  },
+};
 
 export class OpenAIAdapter implements ILLMAdapter {
   readonly name = "openai";
@@ -64,7 +170,7 @@ export class OpenAIAdapter implements ILLMAdapter {
     options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<ChecklistResult>> {
     const prompt = getActivePrompt("generate-checklist");
-    return this.createStructuredCompletion<ChecklistResult>({
+    return this.createChatStructuredCompletion<ChecklistResult>({
       promptId: prompt.id,
       promptVersion: prompt.version,
       model: this.config.models.checklist,
@@ -84,7 +190,7 @@ export class OpenAIAdapter implements ILLMAdapter {
   ): Promise<LLMAdapterResponse<SummaryResult>> {
     const prompt = getActivePrompt("generate-summary");
     const normalizedInput = normalizeSummaryInput(input);
-    return this.createStructuredCompletion<SummaryResult>({
+    return this.createResponsesStructuredCompletion<SummaryResult>({
       promptId: prompt.id,
       promptVersion: prompt.version,
       model: this.config.models.summary ?? this.config.models.handoff,
@@ -95,6 +201,8 @@ export class OpenAIAdapter implements ILLMAdapter {
       temperature: options?.temperature ?? prompt.temperature,
       maxTokens: options?.maxTokens ?? prompt.maxTokens,
       timeoutMs: options?.timeoutMs,
+      schema: SUMMARY_RESPONSE_SCHEMA,
+      reasoningEffort: this.config.reasoning?.summary ?? null,
     });
   }
 
@@ -103,7 +211,7 @@ export class OpenAIAdapter implements ILLMAdapter {
     options?: LLMCallOptions,
   ): Promise<LLMAdapterResponse<HandoffResult>> {
     const prompt = getActivePrompt("generate-handoff");
-    return this.createStructuredCompletion<HandoffResult>({
+    return this.createResponsesStructuredCompletion<HandoffResult>({
       promptId: prompt.id,
       promptVersion: prompt.version,
       model: this.config.models.handoff,
@@ -112,10 +220,12 @@ export class OpenAIAdapter implements ILLMAdapter {
       temperature: options?.temperature ?? prompt.temperature,
       maxTokens: options?.maxTokens ?? prompt.maxTokens,
       timeoutMs: options?.timeoutMs,
+      schema: HANDOFF_RESPONSE_SCHEMA,
+      reasoningEffort: this.config.reasoning?.handoff ?? null,
     });
   }
 
-  private async createStructuredCompletion<T>(input: {
+  private async createChatStructuredCompletion<T>(input: {
     promptId: string;
     promptVersion: number;
     model: string;
@@ -218,6 +328,131 @@ export class OpenAIAdapter implements ILLMAdapter {
       clearTimeout(timer);
     }
   }
+
+  private async createResponsesStructuredCompletion<T>(input: {
+    promptId: string;
+    promptVersion: number;
+    model: string;
+    systemPrompt: string;
+    userPrompt: string;
+    temperature: number;
+    maxTokens: number;
+    timeoutMs?: number;
+    schema: StructuredSchemaConfig;
+    reasoningEffort?: OpenAIReasoningEffort | null;
+  }): Promise<LLMAdapterResponse<T>> {
+    if (!this.config.apiKey) {
+      throw new LLMProviderError(
+        "missing_api_key",
+        "OpenAI adapter is not configured. Set OPENAI_API_KEY.",
+        this.name,
+      );
+    }
+
+    const controller = new AbortController();
+    const timeoutMs = input.timeoutMs ?? 6_000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const requestBody: Record<string, unknown> = {
+        model: input.model,
+        instructions: input.systemPrompt,
+        input: input.userPrompt,
+        text: {
+          format: {
+            type: "json_schema",
+            name: input.schema.name,
+            strict: true,
+            schema: input.schema.schema,
+          },
+        },
+        max_output_tokens: input.maxTokens,
+        store: false,
+      };
+
+      if (input.reasoningEffort) {
+        requestBody.reasoning = { effort: input.reasoningEffort };
+      }
+
+      const response = await fetch(`${this.config.baseUrl}/responses`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.config.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new LLMProviderError(
+          response.status === 401 || response.status === 403
+            ? "invalid_api_key"
+            : "provider_error",
+          body || `OpenAI request failed with ${response.status}`,
+          this.name,
+        );
+      }
+
+      const json = (await response.json()) as OpenAIResponsesResponse;
+      if (json.status !== "completed") {
+        throw new LLMProviderError(
+          "invalid_response",
+          `OpenAI Responses payload was not completed (status: ${json.status ?? "unknown"}).`,
+          this.name,
+        );
+      }
+
+      const content = extractResponsesText(json);
+      if (!content) {
+        throw new LLMProviderError(
+          "invalid_response",
+          "OpenAI Responses payload did not include structured output text.",
+          this.name,
+        );
+      }
+
+      let parsed: T;
+      try {
+        parsed = JSON.parse(content) as T;
+      } catch {
+        throw new LLMProviderError(
+          "invalid_response",
+          "OpenAI Responses structured output was not valid JSON.",
+          this.name,
+        );
+      }
+
+      return {
+        data: parsed,
+        model: json.model ?? input.model,
+        promptId: input.promptId,
+        promptVersion: input.promptVersion,
+        promptTokens: json.usage?.input_tokens ?? 0,
+        completionTokens: json.usage?.output_tokens ?? 0,
+        tokensUsed: json.usage?.total_tokens ?? 0,
+      };
+    } catch (error) {
+      if (error instanceof LLMProviderError) {
+        throw error;
+      }
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new LLMProviderError(
+          "timeout",
+          `OpenAI request timed out after ${timeoutMs}ms.`,
+          this.name,
+        );
+      }
+      throw new LLMProviderError(
+        "provider_error",
+        error instanceof Error ? error.message : "Unknown OpenAI provider failure.",
+        this.name,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }
 
 function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
@@ -238,4 +473,16 @@ function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
     warnings: [],
     clinicianRecommendation: null,
   };
+}
+
+function extractResponsesText(response: OpenAIResponsesResponse): string | null {
+  for (const item of response.output ?? []) {
+    if (item.type !== "message") continue;
+    for (const contentItem of item.content ?? []) {
+      if (contentItem.type === "output_text" && typeof contentItem.text === "string") {
+        return contentItem.text;
+      }
+    }
+  }
+  return null;
 }

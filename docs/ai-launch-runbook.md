@@ -18,6 +18,12 @@ The rollback mode for launch is deterministic-only behavior. `mock` is for local
 - `OPENAI_MODEL_CHECKLIST`
 - `OPENAI_MODEL_SUMMARY`
 - `OPENAI_MODEL_HANDOFF`
+- `OPENAI_REASONING_EFFORT_SUMMARY`
+  - optional
+  - applies only to the Responses-based summary path
+- `OPENAI_REASONING_EFFORT_HANDOFF`
+  - optional
+  - applies only to the Responses-based handoff path
 - `LLM_ENABLE_CHECKLIST_AUGMENTATION`
   - `true` enables AI-suggested checklist follow-ups
   - `false` skips provider calls and uses standard deterministic questions only
@@ -32,6 +38,13 @@ The rollback mode for launch is deterministic-only behavior. `mock` is for local
 - The source of truth for summary/synthesis prompt metadata is `Session.synthesisJson.provenance.promptVersion`.
 
 ## Healthy / Degraded / Disabled Behavior
+
+## Endpoint Architecture
+
+- Checklist augmentation stays on OpenAI `chat/completions` for launch.
+- Summary synthesis and direct handoff generation use OpenAI `responses`.
+- Summary and handoff requests are stateless and must send `store=false`.
+- Reasoning effort overrides, when configured, apply only to the Responses-based summary and handoff calls.
 
 ### Checklist augmentation
 
@@ -121,6 +134,8 @@ Expected outcome:
 
 - the checklist smoke test returns `provider=openai`, `outcome=success`, and no fallback
 - the summary smoke test returns `provider=openai`, `outcome=success`, and populated `clinicalSynthesis` plus communication drafts
+- the direct handoff smoke test returns `provider=openai`, `outcome=success`, and populated SBAR fields
+- the smoke harness uses test-only expanded provider timeouts; it does not change launch runtime timeout budgets
 - no frontend secret exposure is involved; the key remains API-only
 
 ## Support Triage

@@ -15,6 +15,7 @@ These scenarios are the minimum launch gate for the AI-assisted checklist and su
    - checklist falls back to deterministic questions
    - summary falls back to deterministic/template-safe output
    - metadata records fallback truthfully
+   - direct handoff can still fall back truthfully if the Responses path fails
 4. `SHORTNESS_OF_BREATH` blocked-summary path
    - readiness blocks summary generation until critical data is complete
    - AI state does not bypass or hide the blocked state
@@ -53,6 +54,13 @@ LLM_ADAPTER=openai \
 OPENAI_API_KEY=sk-... \
 pnpm --filter @careprep/api test:openai-smoke
 ```
+
+Notes:
+
+- Checklist coverage still validates the `chat/completions` launch path.
+- Summary and handoff coverage validate the `responses` launch path.
+- Any configured `OPENAI_REASONING_EFFORT_SUMMARY` or `OPENAI_REASONING_EFFORT_HANDOFF` override is server-only and affects only the Responses-based surfaces.
+- The optional live smoke uses test-only expanded provider timeouts to validate real-provider connectivity without changing launch runtime budgets.
 
 ## Pass / Fail Guidance
 

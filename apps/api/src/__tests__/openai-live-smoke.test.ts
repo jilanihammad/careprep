@@ -16,6 +16,9 @@ describe.skipIf(!LIVE_SMOKE_ENABLED)("OpenAI live smoke", () => {
     if (config.activeProvider !== "openai") {
       throw new Error("OPENAI_SMOKE=true requires LLM_ADAPTER=openai.");
     }
+    config.primaryTimeoutMs = 20_000;
+    config.secondaryTimeoutMs = 20_000;
+    config.hardWallMs = 25_000;
 
     service = new LLMService(
       config,
@@ -74,6 +77,30 @@ describe.skipIf(!LIVE_SMOKE_ENABLED)("OpenAI live smoke", () => {
       expect(result.data.communication?.chartNoteDraft?.subjective?.length ?? 0).toBeGreaterThan(0);
       expect(result.data.communication?.chartNoteDraft?.objective?.length ?? 0).toBeGreaterThan(0);
       expect(result.data.communication?.chartNoteDraft?.assessment?.length ?? 0).toBeGreaterThan(0);
+    },
+    30_000,
+  );
+
+  it(
+    "returns direct handoff output from OpenAI",
+    async () => {
+      const result = await service.generateHandoff(
+        "Resident had an unwitnessed fall and now reports left hip pain with inability to bear weight.",
+        "smoke-facility",
+        { timeoutMs: 20_000, allowMockFallback: false },
+      );
+
+      expect(result.provider).toBe("openai");
+      expect(result.promptId).toBe("generate-handoff");
+      expect(result.fallbackUsed).toBe(false);
+      expect(result.providerState).toBe("available");
+      expect(result.outcome).toBe("success");
+      expect(result.generatedAt).toBeTruthy();
+      expect(result.totalTokens).toBeGreaterThan(0);
+      expect(result.data.situation.length).toBeGreaterThan(0);
+      expect(result.data.background.length).toBeGreaterThan(0);
+      expect(result.data.assessment.length).toBeGreaterThan(0);
+      expect(result.data.recommendation.length).toBeGreaterThan(0);
     },
     30_000,
   );
