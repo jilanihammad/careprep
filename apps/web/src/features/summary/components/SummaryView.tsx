@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Bot, ClipboardList, Copy, FileText, MessageSquareMore, RefreshCcw, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, ClipboardList, Copy, FileText, MessageSquareMore, RefreshCcw, Sparkles } from "lucide-react";
 import { AiTrustNotice } from "@/components/ai-trust-notice";
 import { getSummaryTrustState } from "@/lib/ai-trust";
 import { Badge } from "@/components/ui/badge";
@@ -97,7 +97,7 @@ export function SummaryView({
         tone={trustState.tone}
       />
 
-      <section className="grid gap-4 desktop:grid-cols-[1.35fr_0.95fr]">
+      <section className="space-y-4">
         <Card className="overflow-hidden rounded-[1.8rem] border-[hsl(var(--border)/0.82)]">
           <CardHeader className="gap-3 border-b border-[hsl(var(--border)/0.72)] bg-[hsl(var(--card)/0.7)]">
             <div className="flex items-center justify-between gap-3">
@@ -148,7 +148,7 @@ export function SummaryView({
               />
             )}
 
-            <div className="grid gap-4 tablet:grid-cols-2">
+            <div className="grid gap-4">
               <GuardrailCard
                 title="Missing critical data"
                 tone={summary.guardrails.missingCriticalData.length > 0 ? "warning" : "calm"}
@@ -160,58 +160,15 @@ export function SummaryView({
                     : ["No missing critical data at the time of summary review."]
                 }
               />
-              <GuardrailCard
-                title="Structured context"
-                tone={summary.guardrails.warnings.length > 0 ? "neutral" : "calm"}
-                icon={ShieldCheck}
-                helper="Known facts CarePrep assembled before any AI drafting."
-                items={
-                  summary.sourceFacts.urgencySupportFacts.length > 0
-                    ? summary.sourceFacts.urgencySupportFacts
-                    : ["No additional urgency support facts were assembled."]
-                }
-              />
             </div>
           </CardContent>
         </Card>
 
-        <div className="space-y-4">
-          <NurseRecommendation
-            value={recommendation}
-            onChange={onRecommendationChange}
-            isSaving={isSavingRecommendation}
-          />
-
-          <Card className="rounded-[1.8rem] border-[hsl(var(--border)/0.82)]">
-            <CardHeader className="pb-3">
-              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
-                Provenance
-              </p>
-              <CardTitle className="text-2xl">Trust boundaries</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-[hsl(var(--muted-foreground))]">
-              <BoundaryRow
-                icon={Bot}
-                label="AI-generated wording"
-                body="Narrative compression and provider-ready phrasing only."
-              />
-              <BoundaryRow
-                icon={ShieldCheck}
-                label="Structured facts"
-                body="Missing critical data, readiness status, and bedside facts assembled by CarePrep."
-              />
-              <BoundaryRow
-                icon={ClipboardList}
-                label="Clinician-authored"
-                body={
-                  recommendation
-                    ? "Recommendation is clinician-authored and currently present in the drafts."
-                    : "Recommendation is still awaiting clinician input."
-                }
-              />
-            </CardContent>
-          </Card>
-        </div>
+        <NurseRecommendation
+          value={recommendation}
+          onChange={onRecommendationChange}
+          isSaving={isSavingRecommendation}
+        />
       </section>
 
       {summary.communication ? (
@@ -463,26 +420,6 @@ function EmptySynthesisState({
           {isGenerating ? "Generating" : "Generate synthesis"}
         </Button>
       ) : null}
-    </div>
-  );
-}
-
-function BoundaryRow({
-  icon: Icon,
-  label,
-  body,
-}: {
-  icon: typeof Bot;
-  label: string;
-  body: string;
-}) {
-  return (
-    <div className="flex items-start gap-3 rounded-[1rem] border border-[hsl(var(--border)/0.72)] bg-[hsl(var(--background)/0.7)] px-4 py-3">
-      <Icon className="mt-0.5 h-4.5 w-4.5 text-[hsl(var(--foreground))]" />
-      <div>
-        <p className="font-medium text-[hsl(var(--foreground))]">{label}</p>
-        <p className="mt-1 text-sm leading-6">{body}</p>
-      </div>
     </div>
   );
 }
