@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { validatePassword } from "../validators/password-policy.validator.js";
 import { JwtService } from "../services/jwt.service.js";
 import { AuthService } from "../services/auth.service.js";
+import { loginSchema } from "../dtos/login.dto.js";
 import { authorize, ROLE_HIERARCHY } from "../../../middleware/rbac.js";
 import { UserRole } from "@careprep/db";
 import type {
@@ -203,6 +204,32 @@ describe("Auth Service", () => {
     expect(mockRefreshRepo.create).toHaveBeenCalled();
   });
 
+  it("accepts the demo facility short code alias", async () => {
+    const hashed = await bcrypt.hash("correctPassword1", 10);
+
+    vi.mocked(mockAuthRepo.findUserByEmail).mockResolvedValue({
+      ...mockUser,
+      passwordHash: hashed,
+      userFacilities: [
+        {
+          id: "uf-demo",
+          userId: "user-001",
+          facilityId: "00000000-0000-4000-a000-000000000001",
+          assignedAt: new Date(),
+          facility: { id: "00000000-0000-4000-a000-000000000001", name: "Sunrise Senior Living" },
+        },
+      ],
+    });
+
+    const result = await authService.login("nurse@test.com", "correctPassword1", "1234");
+
+    expect(result.requiresMfa).toBe(false);
+    if (!result.requiresMfa) {
+      const payload = jwtService.verifyAccess(result.tokens.accessToken);
+      expect(payload.fid).toBe("00000000-0000-4000-a000-000000000001");
+    }
+  });
+
   it("wrong password returns error", async () => {
     await expect(authService.login("nurse@test.com", "wrongPassword!", "fac-001")).rejects.toThrow(
       "Invalid email or password",
@@ -221,6 +248,18 @@ describe("Auth Service", () => {
     await expect(
       authService.login("nurse@test.com", "correctPassword1", "other-facility"),
     ).rejects.toThrow("No access to specified facility");
+  });
+});
+
+describe("loginSchema", () => {
+  it("accepts a short facility code", () => {
+    const result = loginSchema.safeParse({
+      email: "nurse@test.com",
+      password: "correctPassword1",
+      facilityId: "1234",
+    });
+
+    expect(result.success).toBe(true);
   });
 });
 

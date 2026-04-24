@@ -17,6 +17,8 @@ import { authEventBus } from "../events/event-bus.js";
 const DEFAULT_REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const DEFAULT_SALT_ROUNDS = 12;
 const DEVICE_TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const DEMO_FACILITY_ID = "00000000-0000-4000-a000-000000000001";
+const DEMO_FACILITY_LOGIN_CODE = "1234";
 
 export interface AuthServiceOptions {
   refreshTokenTtlMs?: number;
@@ -38,6 +40,10 @@ export class AuthService implements IAuthService {
   ) {
     this.refreshTokenTtlMs = options?.refreshTokenTtlMs ?? DEFAULT_REFRESH_TOKEN_TTL_MS;
     this.saltRounds = options?.saltRounds ?? DEFAULT_SALT_ROUNDS;
+  }
+
+  private normalizeFacilityIdentifier(facilityId: string): string {
+    return facilityId.trim() === DEMO_FACILITY_LOGIN_CODE ? DEMO_FACILITY_ID : facilityId.trim();
   }
 
   async login(
@@ -71,8 +77,10 @@ export class AuthService implements IAuthService {
       throw new UnauthorizedError("Invalid email or password");
     }
 
+    const resolvedFacilityId = this.normalizeFacilityIdentifier(facilityId);
+
     // Verify user has access to the requested facility
-    const matchedFacility = user.userFacilities.find((uf) => uf.facilityId === facilityId);
+    const matchedFacility = user.userFacilities.find((uf) => uf.facilityId === resolvedFacilityId);
     if (!matchedFacility) {
       throw new UnauthorizedError("No access to specified facility");
     }
@@ -86,16 +94,21 @@ export class AuthService implements IAuthService {
         const trusted = await this.deviceTrustRepo.findTrusted(
           user.id,
           deviceFingerprint,
-          facilityId,
+          resolvedFacilityId,
         );
         if (trusted) {
           // Device is trusted — skip MFA
           await this.authRepo.updateLastLogin(user.id);
-          const tokens = await this.issueTokens(user.id, user.role, facilityId, facilityName);
+          const tokens = await this.issueTokens(
+            user.id,
+            user.role,
+            resolvedFacilityId,
+            facilityName,
+          );
           authEventBus.emitAuthEvent({
             type: "AUTH_LOGIN_SUCCESS",
             userId: user.id,
-            facilityId,
+            facilityId: resolvedFacilityId,
             ipAddress,
             timestamp: new Date(),
           });
@@ -108,12 +121,12 @@ export class AuthService implements IAuthService {
     }
 
     await this.authRepo.updateLastLogin(user.id);
-    const tokens = await this.issueTokens(user.id, user.role, facilityId, facilityName);
+    const tokens = await this.issueTokens(user.id, user.role, resolvedFacilityId, facilityName);
 
     authEventBus.emitAuthEvent({
       type: "AUTH_LOGIN_SUCCESS",
       userId: user.id,
-      facilityId,
+      facilityId: resolvedFacilityId,
       ipAddress,
       timestamp: new Date(),
     });

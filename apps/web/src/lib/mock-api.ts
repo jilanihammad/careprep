@@ -6,6 +6,7 @@ import type { PatientListItem } from "@careprep/shared";
 import type { ChecklistItem, ReadinessState, ResponseValue, Session, SummaryOutput } from "@careprep/shared";
 
 const MOCK_FACILITY_ID = "00000000-0000-4000-a000-000000000001";
+const MOCK_FACILITY_LOGIN_CODE = "1234";
 const MOCK_DB_KEY = "careprep-local-preview-db-v1";
 
 type MockUser = {
@@ -362,6 +363,10 @@ function createTokens(user: MockUser) {
   });
 
   return { accessToken, refreshToken };
+}
+
+function normalizeFacilityIdentifier(facilityId: string) {
+  return facilityId.trim() === MOCK_FACILITY_LOGIN_CODE ? MOCK_FACILITY_ID : facilityId.trim();
 }
 
 function buildGuardrails(session: Session): SummaryOutput["guardrails"] {
@@ -811,7 +816,7 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
   if (method === "POST" && url.pathname === "/api/v1/auth/login") {
     const email = String(body.email ?? "");
     const password = String(body.password ?? "");
-    const facilityId = String(body.facilityId ?? "");
+    const facilityId = normalizeFacilityIdentifier(String(body.facilityId ?? ""));
     const user = db.users.find(
       (item) => item.email === email && item.password === password && item.facilityId === facilityId,
     );

@@ -154,13 +154,13 @@ export default function LoginPage() {
                 />
 
                 <Input
-                  label="Facility"
+                  label="Facility code"
                   id="facilityId"
                   type="text"
                   required
                   value={facilityId}
                   onChange={(e) => setFacilityId(e.target.value)}
-                  placeholder="e.g., Sunrise Senior Living"
+                  placeholder="e.g., 1234"
                 />
               </CardContent>
 
