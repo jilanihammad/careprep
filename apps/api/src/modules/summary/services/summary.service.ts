@@ -11,6 +11,8 @@ import {
   NotFoundError,
   type AiFallbackReason,
   type AiOutcome,
+  type SummaryArtifactState,
+  type SummaryArtifactText,
   type SummaryContentSource,
   type SummaryCommunicationDraft,
   type SummaryCommunicationSegment,
@@ -27,7 +29,7 @@ import {
   createEmptyArtifact,
 } from "./summary-builder.service.js";
 
-const AWAITING_RECOMMENDATION = "Awaiting clinician recommendation.";
+const AWAITING_RECOMMENDATION = "Request provider guidance on the current change in condition.";
 
 export class SummaryGuardrailBlockedError extends Error {
   constructor(public readonly guardrails: ReadinessResult) {
@@ -166,10 +168,14 @@ export class SummaryService implements ISummaryService {
         : "provider_error";
     }
 
-    const clinicalSynthesis = this.resolveClinicalSynthesis(
+    const providerBrief = this.resolveProviderBrief(
       llmResult?.data,
       fallbackClinical,
       llmResult?.fallbackReason ?? llmErrorReason,
+    );
+    const decisionNeeded = this.resolveDecisionNeeded(
+      input.promptContext.currentConcern.recommendation,
+      input.promptContext.currentConcern.fallbackDecisionNeeded,
     );
     const sbar = this.resolveSbar(
       llmResult?.data,
@@ -189,9 +195,70 @@ export class SummaryService implements ISummaryService {
       fallbackRecommendation,
       llmResult?.fallbackReason ?? llmErrorReason,
     );
+    const derivedContext = this.buildDerivedContextArtifact(input);
+    const chartContext = this.buildChartContextArtifact(input);
+    const generatedKeyFindings =
+      llmResult?.data?.clinicalSynthesis?.keyFindings?.filter(isNonEmptyString) ?? [];
+    const generatedUrgencyRationale =
+      llmResult?.data?.clinicalSynthesis?.urgencyRationale?.filter(isNonEmptyString) ?? [];
+    const fallbackKeyFindingState: SummaryArtifactState =
+      derivedContext.keyPositives.items.length > 0
+        ? providerBrief.state === "generated"
+          ? "generated"
+          : "fallback"
+        : "omitted";
+    const fallbackUrgencyState: SummaryArtifactState =
+      generatedUrgencyRationale.length > 0 ||
+      derivedContext.changedFromBaseline.items.length > 0 ||
+      derivedContext.riskFactors.items.length > 0 ||
+      derivedContext.missingCriticalData.items.length > 0
+        ? generatedUrgencyRationale.length > 0 || providerBrief.state === "generated"
+          ? "generated"
+          : "fallback"
+        : "omitted";
+    const clinicalSynthesis = {
+      keyFindings:
+        generatedKeyFindings.length > 0
+          ? {
+              items: generatedKeyFindings.map((text) => ({
+                text: sanitizeGeneratedText(text),
+                source: "ai_generated" as const,
+              })),
+              state: "generated" as const,
+            }
+          : {
+              items: derivedContext.keyPositives.items.map((item) => ({
+                ...item,
+                source: providerBrief.state === "generated" ? item.source : ("template_fallback" as const),
+              })),
+              state: fallbackKeyFindingState,
+            },
+      urgencyRationale: {
+        items:
+          generatedUrgencyRationale.length > 0
+            ? generatedUrgencyRationale.map((text) => ({
+                text: sanitizeGeneratedText(text),
+                source: "ai_generated" as const,
+              }))
+            : [
+                ...derivedContext.changedFromBaseline.items,
+                ...derivedContext.riskFactors.items,
+                ...derivedContext.missingCriticalData.items.map((item) => ({
+                  text: item.text,
+                  source: item.source,
+                })),
+              ].slice(0, 4),
+        state:
+          fallbackUrgencyState,
+      },
+      conciseNarrative: {
+        text: providerBrief.text,
+        source: providerBrief.source,
+      },
+    };
 
     const anyFallback =
-      clinicalSynthesis.state === "fallback" ||
+      providerBrief.state === "fallback" ||
       sbar.state === "fallback" ||
       messageDraft.state === "fallback" ||
       chartNoteDraft.state === "fallback";
@@ -207,17 +274,11 @@ export class SummaryService implements ISummaryService {
     return {
       sourceFacts: input.sourceFacts,
       guardrails: input.guardrails,
-      clinicalSynthesis: {
-        keyFindings: {
-          items: clinicalSynthesis.keyFindings,
-          state: clinicalSynthesis.state,
-        },
-        urgencyRationale: {
-          items: clinicalSynthesis.urgencyRationale,
-          state: clinicalSynthesis.state,
-        },
-        conciseNarrative: clinicalSynthesis.conciseNarrative,
-      },
+      providerBrief,
+      decisionNeeded,
+      derivedContext,
+      chartContext,
+      clinicalSynthesis,
       communication: {
         sbar,
         messageDraft,
@@ -244,10 +305,10 @@ export class SummaryService implements ISummaryService {
         artifactStates: {
           clinicalSynthesis: createArtifactState(
             "clinical_synthesis",
-            clinicalSynthesis.state,
-            clinicalSynthesis.state === "generated" ? "ai_generated" : "template_fallback",
-            clinicalSynthesis.state === "generated" ? "success" : overallOutcome,
-            clinicalSynthesis.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
+            providerBrief.state,
+            providerBrief.state === "generated" ? "ai_generated" : "template_fallback",
+            providerBrief.state === "generated" ? "success" : overallOutcome,
+            providerBrief.state === "fallback" ? llmResult?.fallbackReason ?? llmErrorReason : null,
           ),
           sbar: createArtifactState(
             "sbar",
@@ -275,33 +336,177 @@ export class SummaryService implements ISummaryService {
     };
   }
 
-  private resolveClinicalSynthesis(
+  private resolveProviderBrief(
     llmData: SummaryResult | null | undefined,
     fallback: ReturnType<typeof buildDeterministicClinicalFallback>,
-    fallbackReason: string | null,
-  ) {
-    const generated = llmData?.clinicalSynthesis;
-    const keyFindings = generated?.keyFindings?.filter(isNonEmptyString) ?? [];
-    const urgencyRationale = generated?.urgencyRationale?.filter(isNonEmptyString) ?? [];
-    const conciseNarrative = generated?.conciseNarrative?.trim();
-
-    if (keyFindings.length > 0 && urgencyRationale.length > 0 && conciseNarrative) {
+    _fallbackReason: string | null,
+  ): SummaryArtifactText {
+    const generated =
+      llmData?.providerBrief?.trim() ?? llmData?.clinicalSynthesis?.conciseNarrative?.trim();
+    if (generated && isAcceptableGeneratedText(generated)) {
       return {
-        state: "generated" as const,
-        keyFindings: keyFindings.map((text) => ({ text, source: "ai_generated" as const })),
-        urgencyRationale: urgencyRationale.map((text) => ({ text, source: "ai_generated" as const })),
-        conciseNarrative: {
-          text: conciseNarrative,
-          source: "ai_generated" as const,
-        },
-        fallbackReason,
+        text: sanitizeGeneratedText(generated),
+        source: "ai_generated",
+        state: "generated",
       };
     }
 
+    return fallback.providerBrief;
+  }
+
+  private resolveDecisionNeeded(
+    recommendation: string | null,
+    fallbackDecisionNeeded: string,
+  ): SummaryArtifactText {
     return {
-      state: "fallback" as const,
-      ...fallback,
-      fallbackReason,
+      text: recommendation ?? fallbackDecisionNeeded,
+      source: recommendation ? "clinician_authored" : "template_fallback",
+      state: recommendation ? "generated" : "fallback",
+    };
+  }
+
+  private buildDerivedContextArtifact(input: ReturnType<typeof buildSummaryGenerationInput>) {
+    return {
+      keyPositives: {
+        items: input.promptContext.derivedContext.keyPositives.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        state:
+          input.promptContext.derivedContext.keyPositives.length > 0
+            ? ("generated" as const)
+            : ("omitted" as const),
+      },
+      keyNegatives: {
+        items: input.promptContext.derivedContext.keyNegatives.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        state:
+          input.promptContext.derivedContext.keyNegatives.length > 0
+            ? ("generated" as const)
+            : ("omitted" as const),
+      },
+      changedFromBaseline: {
+        items: input.promptContext.derivedContext.changedFromBaseline.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        state:
+          input.promptContext.derivedContext.changedFromBaseline.length > 0
+            ? ("generated" as const)
+            : ("omitted" as const),
+      },
+      riskFactors: {
+        items: input.promptContext.derivedContext.riskFactors.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        state:
+          input.promptContext.derivedContext.riskFactors.length > 0
+            ? ("generated" as const)
+            : ("omitted" as const),
+      },
+      missingCriticalData: {
+        items: input.promptContext.derivedContext.missingCriticalData.map((text) => ({
+          text,
+          source: "deterministic" as const,
+          severity: "important" as const,
+        })),
+        state:
+          input.promptContext.derivedContext.missingCriticalData.length > 0
+            ? ("generated" as const)
+            : ("omitted" as const),
+      },
+    };
+  }
+
+  private buildChartContextArtifact(input: ReturnType<typeof buildSummaryGenerationInput>) {
+    return {
+      diagnoses: {
+        items: input.promptContext.chartContext.diagnoses.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.diagnoses.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.diagnoses.length > 0
+            ? null
+            : "Diagnoses are not connected in this environment.",
+      },
+      medications: {
+        items: input.promptContext.chartContext.medications.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.medications.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.medications.length > 0
+            ? null
+            : "Medication data is not connected in this environment.",
+      },
+      recentChanges: {
+        items: input.promptContext.chartContext.recentChanges.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.recentChanges.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.recentChanges.length > 0
+            ? null
+            : "Recent chart changes are not connected in this environment.",
+      },
+      recentEvents: {
+        items: input.promptContext.chartContext.recentEvents.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.recentEvents.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.recentEvents.length > 0
+            ? null
+            : "Recent chart events are not connected in this environment.",
+      },
+      baseline: {
+        items: input.promptContext.chartContext.baseline.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.baseline.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.baseline.length > 0
+            ? null
+            : "Baseline chart context is not connected in this environment.",
+      },
+      trends: {
+        items: input.promptContext.chartContext.trends.map((text) => ({
+          text,
+          source: "deterministic" as const,
+        })),
+        availability:
+          input.promptContext.chartContext.trends.length > 0
+            ? ("available" as const)
+            : ("unavailable" as const),
+        note:
+          input.promptContext.chartContext.trends.length > 0
+            ? null
+            : "Trend data is not connected in this environment.",
+      },
     };
   }
 
@@ -475,32 +680,100 @@ export class SummaryService implements ISummaryService {
     handoffText: string | null,
   ): SummaryArtifact {
     const recommendation = extractLegacyRecommendation(handoffText) ?? AWAITING_RECOMMENDATION;
+    const legacyPromptContext = {
+      patient: {
+        name: baseArtifact.sourceFacts.patientName,
+        room: baseArtifact.sourceFacts.patientRoom,
+        mrn: baseArtifact.sourceFacts.patientMrn,
+        ageBand: null,
+        codeStatus: null,
+        allergiesSummary: null,
+      },
+      currentConcern: {
+        complaint: baseArtifact.sourceFacts.chiefComplaint,
+        mode: baseArtifact.sourceFacts.mode,
+        priority: baseArtifact.sourceFacts.priority,
+        recommendation,
+        fallbackDecisionNeeded: AWAITING_RECOMMENDATION,
+      },
+      bedsideFacts: {
+        vitals: baseArtifact.sourceFacts.vitals.map((item) => ({ label: item.label, value: item.value })),
+        positives: [],
+        negatives: [],
+        answeredResponses: baseArtifact.sourceFacts.answeredResponses.map((item) => ({
+          label: item.label,
+          section: item.section,
+          value: item.value,
+        })),
+      },
+      chartContext: {
+        diagnoses: [],
+        medications: [],
+        recentChanges: [],
+        recentEvents: [],
+        baseline: [],
+        trends: [],
+      },
+      derivedContext: {
+        keyPositives: [],
+        keyNegatives: [],
+        changedFromBaseline: [],
+        riskFactors: baseArtifact.sourceFacts.urgencySupportFacts,
+        missingCriticalData: baseArtifact.guardrails.missingCriticalData.map((item) => item.label),
+      },
+      sectionAvailability: {
+        chartContext: "unavailable" as const,
+        changedFromBaseline: "unavailable" as const,
+        communication: "available" as const,
+      },
+    };
     const fallbackSbar = buildFallbackSbar(
       {
         sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
         guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
-        promptContext: {
-          complaint: baseArtifact.sourceFacts.chiefComplaint,
-          mode: baseArtifact.sourceFacts.mode,
-          priority: baseArtifact.sourceFacts.priority,
-          patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
-          vitals: baseArtifact.sourceFacts.vitals.map((item) => ({ label: item.label, value: item.value })),
-          answeredResponses: baseArtifact.sourceFacts.answeredResponses.map((item) => ({
-            label: item.label,
-            section: item.section,
-            value: item.value,
-          })),
-          urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
-          missingCriticalData: baseArtifact.guardrails.missingCriticalData.map((item) => item.label),
-          warnings: baseArtifact.guardrails.warnings.map((item) => item.label),
-          clinicianRecommendation: recommendation,
-        },
+        promptContext: legacyPromptContext,
       },
       recommendation,
     );
 
     return {
       ...baseArtifact,
+      providerBrief: {
+        text: summaryText ?? "Summary text is not available for this session.",
+        source: "template_fallback",
+        state: "fallback",
+      },
+      decisionNeeded: {
+        text: recommendation,
+        source: this.getRecommendationSource(recommendation),
+        state: recommendation === AWAITING_RECOMMENDATION ? "fallback" : "generated",
+      },
+      derivedContext: {
+        keyPositives: { items: [], state: "omitted" },
+        keyNegatives: { items: [], state: "omitted" },
+        changedFromBaseline: { items: [], state: "omitted" },
+        riskFactors: {
+          items: baseArtifact.sourceFacts.urgencySupportFacts.map((text) => ({
+            text,
+            source: "deterministic",
+          })),
+          state: baseArtifact.sourceFacts.urgencySupportFacts.length > 0 ? "generated" : "omitted",
+        },
+        missingCriticalData: {
+          items: baseArtifact.guardrails.missingCriticalData.map((item) => ({
+            text: item.label,
+            source: "deterministic",
+            severity: "blocking",
+          })),
+          state:
+            baseArtifact.guardrails.missingCriticalData.length > 0 ? "generated" : "omitted",
+        },
+      },
+      chartContext: this.buildChartContextArtifact({
+        sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
+        guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
+        promptContext: legacyPromptContext,
+      }),
       clinicalSynthesis: {
         keyFindings: {
           items: summaryText
@@ -533,18 +806,7 @@ export class SummaryService implements ISummaryService {
           {
             sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
             guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
-            promptContext: {
-              complaint: baseArtifact.sourceFacts.chiefComplaint,
-              mode: baseArtifact.sourceFacts.mode,
-              priority: baseArtifact.sourceFacts.priority,
-              patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
-              vitals: [],
-              answeredResponses: [],
-              urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
-              missingCriticalData: [],
-              warnings: [],
-              clinicianRecommendation: recommendation,
-            },
+            promptContext: legacyPromptContext,
           },
           recommendation,
         ),
@@ -552,18 +814,7 @@ export class SummaryService implements ISummaryService {
           {
             sourceFacts: baseArtifact.sourceFacts as ReturnType<typeof buildSummaryGenerationInput>["sourceFacts"],
             guardrails: baseArtifact.guardrails as ReturnType<typeof buildSummaryGenerationInput>["guardrails"],
-            promptContext: {
-              complaint: baseArtifact.sourceFacts.chiefComplaint,
-              mode: baseArtifact.sourceFacts.mode,
-              priority: baseArtifact.sourceFacts.priority,
-              patient: { ageBand: null, codeStatus: null, allergiesSummary: null },
-              vitals: [],
-              answeredResponses: [],
-              urgencySupportFacts: baseArtifact.sourceFacts.urgencySupportFacts,
-              missingCriticalData: [],
-              warnings: [],
-              clinicianRecommendation: recommendation,
-            },
+            promptContext: legacyPromptContext,
           },
           recommendation,
         ),
@@ -610,6 +861,10 @@ export class SummaryService implements ISummaryService {
       state,
       sourceFacts: hydratedArtifact.sourceFacts,
       guardrails: hydratedArtifact.guardrails,
+      providerBrief: hydratedArtifact.providerBrief ?? null,
+      decisionNeeded: hydratedArtifact.decisionNeeded ?? null,
+      derivedContext: hydratedArtifact.derivedContext ?? null,
+      chartContext: hydratedArtifact.chartContext ?? null,
       clinicalSynthesis: hydratedArtifact.clinicalSynthesis,
       communication: hydratedArtifact.communication,
       clinicianAuthored: {
@@ -667,6 +922,22 @@ function isNonEmptyString(value: string | null | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function sanitizeGeneratedText(value: string): string {
+  return value
+    .replace(/\s+/g, " ")
+    .replace(/\b(prep mode|call priority)\b[: ]*/gi, "")
+    .trim();
+}
+
+function isAcceptableGeneratedText(value: string): boolean {
+  const sanitized = sanitizeGeneratedText(value);
+  if (!sanitized || sanitized.length > 420) return false;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(sanitized)) return false;
+  if (/\?$/.test(sanitized)) return false;
+  if (/(what is|any |when was|has the|is the)/i.test(sanitized)) return false;
+  return true;
+}
+
 function parseLegacyHandoffSegments(handoffText: string): SummaryCommunicationSegment[] {
   return handoffText.split("\n").flatMap((line) => {
     const match = line.match(/^([A-Za-z]+):\s*(.+)$/);
@@ -694,17 +965,25 @@ function applyRecommendationOverlay(
   source: SummaryContentSource,
 ): SummaryArtifact {
   if (!artifact.communication) {
-    return artifact;
+    return {
+      ...artifact,
+      decisionNeeded: artifact.decisionNeeded
+        ? { ...artifact.decisionNeeded, text: recommendation, source }
+        : artifact.decisionNeeded,
+    };
   }
 
   return {
     ...artifact,
+    decisionNeeded: artifact.decisionNeeded
+      ? { ...artifact.decisionNeeded, text: recommendation, source }
+      : artifact.decisionNeeded,
     communication: {
       sbar: overlayDraftRecommendation(artifact.communication.sbar, recommendation, source),
-      messageDraft: artifact.communication.messageDraft
+      messageDraft: artifact.communication?.messageDraft
         ? overlayDraftRecommendation(artifact.communication.messageDraft, recommendation, source)
         : null,
-      chartNoteDraft: artifact.communication.chartNoteDraft
+      chartNoteDraft: artifact.communication?.chartNoteDraft
         ? overlayDraftRecommendation(artifact.communication.chartNoteDraft, recommendation, source)
         : null,
     },

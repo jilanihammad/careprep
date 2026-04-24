@@ -92,55 +92,55 @@ export class MockAdapter implements ILLMAdapter {
   ): Promise<LLMAdapterResponse<SummaryResult>> {
     const prompt = getActivePrompt("generate-summary");
     const normalizedInput = normalizeSummaryInput(input);
+    const complaint = normalizedInput.currentConcern?.complaint ?? normalizedInput.complaint ?? "current concern";
+    const answeredResponses = normalizedInput.bedsideFacts?.answeredResponses ?? normalizedInput.answeredResponses ?? [];
+    const vitals = normalizedInput.bedsideFacts?.vitals ?? normalizedInput.vitals ?? [];
+    const riskFacts = normalizedInput.derivedContext?.riskFactors ?? normalizedInput.urgencySupportFacts ?? [];
     return {
       data: {
-        summary: `Pre-call assessment based on provided notes. ${normalizedInput.complaint.slice(0, 50)}...`,
+        summary: `Pre-call assessment based on provided notes. ${complaint.slice(0, 50)}...`,
         keyFindings: [
-          `${normalizedInput.complaint} remains the primary reason for provider outreach.`,
-          normalizedInput.answeredResponses[0]
-            ? `${normalizedInput.answeredResponses[0].label}: ${normalizedInput.answeredResponses[0].value}`
+          `${complaint} remains the primary reason for provider outreach.`,
+          answeredResponses[0]
+            ? `${answeredResponses[0].label}: ${answeredResponses[0].value}`
             : "Checklist findings were reviewed before the call.",
         ],
         urgencyLevel: "MEDIUM",
+        providerBrief: `Provider brief for ${complaint.toLowerCase()}. ${answeredResponses[0] ? `${answeredResponses[0].label}: ${answeredResponses[0].value}.` : "Current bedside findings were reviewed."} ${normalizedInput.currentConcern?.recommendation ?? normalizedInput.currentConcern?.fallbackDecisionNeeded ?? "Request provider guidance on the current change in condition."}`,
         clinicalSynthesis: {
           keyFindings: [
-            `${normalizedInput.complaint} remains the primary reason for provider outreach.`,
-            normalizedInput.answeredResponses[0]
-              ? `${normalizedInput.answeredResponses[0].label}: ${normalizedInput.answeredResponses[0].value}`
+            `${complaint} remains the primary reason for provider outreach.`,
+            answeredResponses[0]
+              ? `${answeredResponses[0].label}: ${answeredResponses[0].value}`
               : "Checklist findings were reviewed before the call.",
-            normalizedInput.vitals[0]
-              ? `${normalizedInput.vitals[0].label}: ${normalizedInput.vitals[0].value}`
-              : "No discrete vitals were captured in the prompt context.",
           ],
           urgencyRationale:
-            normalizedInput.urgencySupportFacts.length > 0
-              ? normalizedInput.urgencySupportFacts.slice(0, 3)
-              : ["Current bedside findings support provider outreach."],
-          conciseNarrative: `Pre-call synthesis for ${normalizedInput.complaint.toLowerCase()}. The resident's current assessment and workflow guardrails were reviewed before provider communication.`,
+            riskFacts.length > 0 ? riskFacts.slice(0, 3) : ["Current bedside findings support provider outreach."],
+          conciseNarrative: `Provider brief for ${complaint.toLowerCase()}.`,
         },
         communication: {
           sbar: {
-            situation: `${normalizedInput.complaint} prompted the current call prep.`,
+            situation: `${complaint} prompted the current call prep.`,
             background:
-              normalizedInput.answeredResponses[0]?.value ??
+              answeredResponses[0]?.value ??
               "Recent assessment details were collected through the checklist.",
             assessment:
-              normalizedInput.vitals[0]?.value ??
+              vitals[0]?.value ??
               "Available assessment details suggest the provider should review the current change in condition.",
           },
           messageDraft: {
-            opening: `Requesting provider review for ${normalizedInput.complaint.toLowerCase()}.`,
+            opening: `Requesting provider review for ${complaint.toLowerCase()}.`,
             clinicalUpdate:
-              normalizedInput.urgencySupportFacts[0] ??
+              riskFacts[0] ??
               "Current bedside findings were summarized from the checklist.",
           },
           chartNoteDraft: {
-            subjective: normalizedInput.complaint,
+            subjective: complaint,
             objective:
-              normalizedInput.vitals.map((item) => `${item.label}: ${item.value}`).join("; ") ||
+              vitals.map((item) => `${item.label}: ${item.value}`).join("; ") ||
               "Objective findings were captured in the checklist.",
             assessment:
-              normalizedInput.urgencySupportFacts[0] ??
+              riskFacts[0] ??
               "Provider communication is needed based on the current change in condition.",
           },
         },
@@ -204,21 +204,47 @@ export class MockAdapter implements ILLMAdapter {
 }
 
 function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
-  if (typeof input !== "string") return input;
-  return {
-    complaint: input,
-    mode: "RAPID",
-    priority: "ROUTINE",
-    patient: {
-      ageBand: null,
-      codeStatus: null,
-      allergiesSummary: null,
-    },
-    vitals: [],
-    answeredResponses: [],
-    urgencySupportFacts: [],
-    missingCriticalData: [],
-    warnings: [],
-    clinicianRecommendation: null,
-  };
+  if (typeof input === "string") {
+    return {
+      patient: {
+        ageBand: null,
+        codeStatus: null,
+        allergiesSummary: null,
+      },
+      currentConcern: {
+        complaint: input,
+        mode: "RAPID",
+        priority: "ROUTINE",
+        recommendation: null,
+        fallbackDecisionNeeded: "Request provider guidance on the current change in condition.",
+      },
+      bedsideFacts: {
+        vitals: [],
+        positives: [],
+        negatives: [],
+        answeredResponses: [],
+      },
+      chartContext: {
+        diagnoses: [],
+        medications: [],
+        recentChanges: [],
+        recentEvents: [],
+        baseline: [],
+        trends: [],
+      },
+      derivedContext: {
+        keyPositives: [],
+        keyNegatives: [],
+        changedFromBaseline: [],
+        riskFactors: [],
+        missingCriticalData: [],
+      },
+      sectionAvailability: {
+        chartContext: "unavailable",
+        changedFromBaseline: "unavailable",
+        communication: "available",
+      },
+    };
+  }
+  return input;
 }

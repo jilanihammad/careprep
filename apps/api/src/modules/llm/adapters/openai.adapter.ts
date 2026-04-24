@@ -76,22 +76,7 @@ const SUMMARY_RESPONSE_SCHEMA: StructuredSchemaConfig = {
   schema: {
     type: "object",
     properties: {
-      clinicalSynthesis: {
-        type: "object",
-        properties: {
-          keyFindings: {
-            type: "array",
-            items: { type: "string" },
-          },
-          urgencyRationale: {
-            type: "array",
-            items: { type: "string" },
-          },
-          conciseNarrative: { type: "string" },
-        },
-        required: ["keyFindings", "urgencyRationale", "conciseNarrative"],
-        additionalProperties: false,
-      },
+      providerBrief: { type: "string" },
       communication: {
         type: "object",
         properties: {
@@ -129,7 +114,7 @@ const SUMMARY_RESPONSE_SCHEMA: StructuredSchemaConfig = {
         additionalProperties: false,
       },
     },
-    required: ["clinicalSynthesis", "communication"],
+    required: ["providerBrief", "communication"],
     additionalProperties: false,
   },
 };
@@ -456,22 +441,88 @@ export class OpenAIAdapter implements ILLMAdapter {
 }
 
 function normalizeSummaryInput(input: SummaryInput | string): SummaryInput {
-  if (typeof input !== "string") return input;
+  if (typeof input === "string") {
+    return {
+      patient: {
+        ageBand: null,
+        codeStatus: null,
+        allergiesSummary: null,
+      },
+      currentConcern: {
+        complaint: input,
+        mode: "RAPID",
+        priority: "ROUTINE",
+        recommendation: null,
+        fallbackDecisionNeeded: "Request provider guidance on the current change in condition.",
+      },
+      bedsideFacts: {
+        vitals: [],
+        positives: [],
+        negatives: [],
+        answeredResponses: [],
+      },
+      chartContext: {
+        diagnoses: [],
+        medications: [],
+        recentChanges: [],
+        recentEvents: [],
+        baseline: [],
+        trends: [],
+      },
+      derivedContext: {
+        keyPositives: [],
+        keyNegatives: [],
+        changedFromBaseline: [],
+        riskFactors: [],
+        missingCriticalData: [],
+      },
+      sectionAvailability: {
+        chartContext: "unavailable",
+        changedFromBaseline: "unavailable",
+        communication: "available",
+      },
+    };
+  }
+
+  if (input.currentConcern && input.bedsideFacts && input.chartContext && input.derivedContext && input.sectionAvailability) {
+    return input;
+  }
+
   return {
-    complaint: input,
-    mode: "RAPID",
-    priority: "ROUTINE",
-    patient: {
-      ageBand: null,
-      codeStatus: null,
-      allergiesSummary: null,
+    patient: input.patient,
+    currentConcern: {
+      complaint: input.complaint ?? "",
+      mode: input.mode ?? "RAPID",
+      priority: input.priority ?? "ROUTINE",
+      recommendation: input.clinicianRecommendation ?? null,
+      fallbackDecisionNeeded: "Request provider guidance on the current change in condition.",
     },
-    vitals: [],
-    answeredResponses: [],
-    urgencySupportFacts: [],
-    missingCriticalData: [],
-    warnings: [],
-    clinicianRecommendation: null,
+    bedsideFacts: {
+      vitals: input.vitals ?? [],
+      positives: [],
+      negatives: [],
+      answeredResponses: input.answeredResponses ?? [],
+    },
+    chartContext: {
+      diagnoses: [],
+      medications: [],
+      recentChanges: [],
+      recentEvents: [],
+      baseline: [],
+      trends: [],
+    },
+    derivedContext: {
+      keyPositives: [],
+      keyNegatives: [],
+      changedFromBaseline: [],
+      riskFactors: input.urgencySupportFacts ?? [],
+      missingCriticalData: input.missingCriticalData ?? [],
+    },
+    sectionAvailability: {
+      chartContext: "unavailable",
+      changedFromBaseline: "unavailable",
+      communication: "available",
+    },
   };
 }
 

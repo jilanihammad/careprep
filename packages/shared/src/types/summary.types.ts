@@ -20,6 +20,8 @@ export type SummaryContentSource =
   | "template_fallback";
 
 export type SummaryArtifactState = "generated" | "fallback" | "omitted";
+export type SummarySectionAvailabilityState = "available" | "unavailable" | "suppressed";
+export type SummaryOmissionSeverity = "blocking" | "important" | "unavailable";
 
 export interface SummaryFactItem {
   label: string;
@@ -58,8 +60,21 @@ export interface SummaryTextBlock {
   source: SummaryContentSource;
 }
 
+export interface SummaryArtifactText extends SummaryTextBlock {
+  state: SummaryArtifactState;
+}
+
 export interface SummaryListBlock {
   items: SummaryListItem[];
+  state: SummaryArtifactState;
+}
+
+export interface SummaryMissingItem extends SummaryListItem {
+  severity: SummaryOmissionSeverity;
+}
+
+export interface SummaryMissingListBlock {
+  items: SummaryMissingItem[];
   state: SummaryArtifactState;
 }
 
@@ -87,6 +102,29 @@ export interface SummaryCommunication {
   sbar: SummaryCommunicationDraft;
   messageDraft: SummaryCommunicationDraft | null;
   chartNoteDraft: SummaryCommunicationDraft | null;
+}
+
+export interface SummaryDerivedContext {
+  keyPositives: SummaryListBlock;
+  keyNegatives: SummaryListBlock;
+  changedFromBaseline: SummaryListBlock;
+  riskFactors: SummaryListBlock;
+  missingCriticalData: SummaryMissingListBlock;
+}
+
+export interface SummaryChartContextGroup {
+  items: SummaryListItem[];
+  availability: SummarySectionAvailabilityState;
+  note: string | null;
+}
+
+export interface SummaryChartContext {
+  diagnoses: SummaryChartContextGroup;
+  medications: SummaryChartContextGroup;
+  recentChanges: SummaryChartContextGroup;
+  recentEvents: SummaryChartContextGroup;
+  baseline: SummaryChartContextGroup;
+  trends: SummaryChartContextGroup;
 }
 
 export interface SummaryClinicianAuthored {
@@ -140,6 +178,10 @@ export interface SummaryOutput {
   state: SummaryRouteState;
   sourceFacts: SummarySourceFacts;
   guardrails: SummaryGuardrails;
+  providerBrief: SummaryArtifactText | null;
+  decisionNeeded: SummaryArtifactText | null;
+  derivedContext: SummaryDerivedContext | null;
+  chartContext: SummaryChartContext | null;
   clinicalSynthesis: SummaryClinicalSynthesis | null;
   communication: SummaryCommunication | null;
   clinicianAuthored: SummaryClinicianAuthored;

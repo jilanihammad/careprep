@@ -38,6 +38,70 @@ function buildSummary(overrides: Partial<SummaryOutput> = {}): SummaryOutput {
       ],
       emergency: { active: false, protocol: null },
     },
+    providerBrief: {
+      text: "Resident has new shortness of breath after therapy, now needs more oxygen than baseline, and the team is calling for guidance on escalation.",
+      source: "ai_generated",
+      state: "generated",
+    },
+    decisionNeeded: {
+      text: "Request provider callback for worsening oxygen needs.",
+      source: "clinician_authored",
+      state: "generated",
+    },
+    derivedContext: {
+      keyPositives: {
+        state: "generated",
+        items: [{ text: "SpO2 91% on 2L.", source: "deterministic" }],
+      },
+      keyNegatives: {
+        state: "generated",
+        items: [{ text: "No chest pain reported.", source: "deterministic" }],
+      },
+      changedFromBaseline: {
+        state: "generated",
+        items: [{ text: "Needs more oxygen than usual.", source: "deterministic" }],
+      },
+      riskFactors: {
+        state: "generated",
+        items: [{ text: "Recent therapy session preceded the change in breathing.", source: "deterministic" }],
+      },
+      missingCriticalData: {
+        state: "omitted",
+        items: [],
+      },
+    },
+    chartContext: {
+      diagnoses: {
+        availability: "available",
+        note: null,
+        items: [{ text: "COPD on chronic inhaler therapy.", source: "deterministic" }],
+      },
+      medications: {
+        availability: "available",
+        note: null,
+        items: [{ text: "Scheduled bronchodilator inhaler.", source: "deterministic" }],
+      },
+      recentChanges: {
+        availability: "unavailable",
+        note: "No recent med changes were available in this test payload.",
+        items: [],
+      },
+      recentEvents: {
+        availability: "available",
+        note: null,
+        items: [{ text: "Symptoms started after therapy.", source: "deterministic" }],
+      },
+      baseline: {
+        availability: "available",
+        note: null,
+        items: [{ text: "Usually requires less oxygen at baseline.", source: "deterministic" }],
+      },
+      trends: {
+        availability: "unavailable",
+        note: "Trend data unavailable in this test payload.",
+        items: [],
+      },
+    },
     clinicalSynthesis: {
       keyFindings: {
         state: "generated",
@@ -165,13 +229,14 @@ describe("SummaryView", () => {
       />,
     );
 
-    expect(screen.getByText("What matters now")).toBeInTheDocument();
-    expect(screen.getByText("AI-generated synthesis")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "SBAR" })).toBeInTheDocument();
-    expect(screen.getByText("Standard drafting")).toBeInTheDocument();
+    expect(screen.getByText("What the provider needs now")).toBeInTheDocument();
+    expect(screen.getByText("Provider brief")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Call SBAR" })).toBeInTheDocument();
+    expect(screen.getByText("Relevant chart context")).toBeInTheDocument();
+    expect(screen.getByText("Part of this briefing used standard drafting")).toBeInTheDocument();
     expect(screen.getAllByText("Clinician").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Structured context")).not.toBeInTheDocument();
-    expect(screen.queryByText("Trust boundaries")).not.toBeInTheDocument();
+    expect(screen.queryByText("Urgency rationale")).not.toBeInTheDocument();
+    expect(screen.queryByText("Key findings")).not.toBeInTheDocument();
   });
 
   it("shows an explicit generation-blocked state when no artifact exists", () => {
@@ -179,6 +244,10 @@ describe("SummaryView", () => {
       <SummaryView
         summary={buildSummary({
           state: "GENERATION_BLOCKED",
+          providerBrief: null,
+          decisionNeeded: null,
+          derivedContext: null,
+          chartContext: null,
           clinicalSynthesis: null,
           communication: null,
           provenance: {
@@ -202,6 +271,6 @@ describe("SummaryView", () => {
     );
 
     expect(screen.getByText("Generation blocked by guardrails")).toBeInTheDocument();
-    expect(screen.getByText("Missing critical data")).toBeInTheDocument();
+    expect(screen.getByText("Missing before calling")).toBeInTheDocument();
   });
 });

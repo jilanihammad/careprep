@@ -127,8 +127,8 @@ describe("summary-builder service", () => {
 
     expect(input.sourceFacts.patientName).toBe("Alice Johnson");
     expect(input.sourceFacts.vitals[0]?.value).toContain("SpO2 91%");
-    expect(input.promptContext.missingCriticalData).toHaveLength(0);
-    expect(input.promptContext.clinicianRecommendation).toContain("Request provider callback");
+    expect(input.promptContext.derivedContext.missingCriticalData).toHaveLength(0);
+    expect(input.promptContext.currentConcern.recommendation).toContain("Request provider callback");
   });
 });
 
@@ -189,6 +189,8 @@ describe("SummaryService", () => {
 
     expect(result.state).toBe("READY");
     expect(result.clinicianAuthored.status).toBe("provided");
+    expect(result.providerBrief?.text).toContain("Resident developed increased work of breathing");
+    expect(result.decisionNeeded?.text).toBe("Request provider callback for worsening oxygen needs.");
     expect(result.communication?.sbar.segments.find((segment) => segment.key === "recommendation")?.source).toBe(
       "clinician_authored",
     );
@@ -257,6 +259,49 @@ describe("SummaryService", () => {
     expect(result.communication?.sbar.state).toBe("generated");
     expect(result.communication?.messageDraft?.state).toBe("fallback");
     expect(result.provenance.fallbackUsed).toBe(true);
+  });
+
+  it("rejects questionnaire-style provider briefs and falls back to deterministic briefing text", async () => {
+    llmService.generateSummary.mockResolvedValueOnce({
+      data: {
+        providerBrief:
+          "GI Conc. Captured findings include any abdominal distension or tenderness?: no; what is the GI complaint?: diarrhea; when was the last bowel movement?: 2026-04-25T06:10:00.000Z.",
+        communication: {
+          sbar: {
+            situation: "Calling about diarrhea.",
+            background: "Resident reports loose stool.",
+            assessment: "No abdominal tenderness reported.",
+          },
+        },
+      },
+      provider: "mock",
+      model: "mock-v1",
+      promptId: "generate-summary",
+      promptVersion: 1,
+      generatedAt: new Date().toISOString(),
+      latencyMs: 42,
+      promptTokens: 10,
+      completionTokens: 20,
+      totalTokens: 30,
+      tokensUsed: 30,
+      fallbackUsed: false,
+      fallbackReason: null,
+      providerState: "available",
+      cacheHit: false,
+      disclaimer: "mock",
+    });
+
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+    const result = await service.generate({
+      sessionId: "sess-001",
+      userId: "user-001",
+      nurseRecommendation: "Request provider review of the new GI symptoms.",
+    });
+
+    expect(result.providerBrief?.text).not.toContain("Captured findings include");
+    expect(result.providerBrief?.text).not.toContain("what is the GI complaint");
+    expect(result.providerBrief?.text).toContain("Request provider review of the new GI symptoms.");
+    expect(result.providerBrief?.source).toBe("template_fallback");
   });
 
   it("blocks generation when deterministic guardrails do not allow summary generation", async () => {

@@ -199,8 +199,23 @@ const summaryTextBlockSchema = z.object({
   source: summaryContentSourceSchema,
 });
 
+const summaryArtifactTextSchema = summaryTextBlockSchema.extend({
+  state: summaryArtifactStateSchema,
+});
+
 const summaryListBlockSchema = z.object({
   items: z.array(summaryListItemSchema),
+  state: summaryArtifactStateSchema,
+});
+
+const summaryOmissionSeveritySchema = z.enum(["blocking", "important", "unavailable"]);
+
+const summaryMissingItemSchema = summaryListItemSchema.extend({
+  severity: summaryOmissionSeveritySchema,
+});
+
+const summaryMissingListBlockSchema = z.object({
+  items: z.array(summaryMissingItemSchema),
   state: summaryArtifactStateSchema,
 });
 
@@ -216,6 +231,14 @@ const summaryCommunicationDraftSchema = z.object({
   state: summaryArtifactStateSchema,
   segments: z.array(summaryCommunicationSegmentSchema),
   text: z.string(),
+});
+
+const summarySectionAvailabilitySchema = z.enum(["available", "unavailable", "suppressed"]);
+
+const summaryChartContextGroupSchema = z.object({
+  items: z.array(summaryListItemSchema),
+  availability: summarySectionAvailabilitySchema,
+  note: z.string().nullable(),
 });
 
 export const summaryArtifactSchema = z.object({
@@ -247,6 +270,29 @@ export const summaryArtifactSchema = z.object({
       protocol: z.string().nullable(),
     }),
   }),
+  providerBrief: summaryArtifactTextSchema.nullable().optional(),
+  decisionNeeded: summaryArtifactTextSchema.nullable().optional(),
+  derivedContext: z
+    .object({
+      keyPositives: summaryListBlockSchema,
+      keyNegatives: summaryListBlockSchema,
+      changedFromBaseline: summaryListBlockSchema,
+      riskFactors: summaryListBlockSchema,
+      missingCriticalData: summaryMissingListBlockSchema,
+    })
+    .nullable()
+    .optional(),
+  chartContext: z
+    .object({
+      diagnoses: summaryChartContextGroupSchema,
+      medications: summaryChartContextGroupSchema,
+      recentChanges: summaryChartContextGroupSchema,
+      recentEvents: summaryChartContextGroupSchema,
+      baseline: summaryChartContextGroupSchema,
+      trends: summaryChartContextGroupSchema,
+    })
+    .nullable()
+    .optional(),
   clinicalSynthesis: z
     .object({
       keyFindings: summaryListBlockSchema,

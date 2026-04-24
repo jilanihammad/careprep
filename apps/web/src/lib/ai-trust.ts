@@ -60,22 +60,22 @@ export function getSummaryTrustState(provenance: SummaryProvenance): AiTrustStat
   if (provenance.outcome === "disabled" || provenance.fallbackReason === "deterministic_only") {
     return {
       tone: "disabled",
-      title: "Using standard drafting",
-      description: "AI synthesis is off for this summary. CarePrep is using built-in clinical drafting instead.",
+      title: "Using standard provider drafting",
+      description: "AI synthesis is off for this summary. CarePrep is showing structured bedside facts and standard provider-facing wording instead.",
     };
   }
 
   if (provenance.fallbackUsed || provenance.outcome === "fallback" || provenance.providerState === "unavailable") {
     return {
       tone: "fallback",
-      title: "Using standard drafting for part of this summary",
-      description: "Some provider-ready wording came from built-in templates, while core clinical facts remain available.",
+      title: "Part of this briefing used standard drafting",
+      description: "Provider-facing wording fell back to CarePrep templates for at least one section, while the bedside facts and clinician recommendation stayed intact.",
     };
   }
 
   return {
     tone: "healthy",
-    title: "AI-assisted synthesis",
-    description: "Deterministic findings and clinician-authored recommendation remain the source of truth.",
+    title: "AI-assisted provider briefing",
+    description: "CarePrep is using AI to compress the bedside packet into provider-facing wording while keeping the documented facts and clinician recommendation as the source of truth.",
   };
 }

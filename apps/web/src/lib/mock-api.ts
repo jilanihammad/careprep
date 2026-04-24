@@ -433,6 +433,10 @@ function createBaseSummary(
     state,
     sourceFacts: buildSourceFacts(session),
     guardrails: buildGuardrails(session),
+    providerBrief: null,
+    decisionNeeded: null,
+    derivedContext: null,
+    chartContext: null,
     clinicalSynthesis: null,
     communication: null,
     clinicianAuthored: {
@@ -507,9 +511,81 @@ function buildReadySummary(session: Session, recommendation: string): SummaryOut
     typeof session.responses?.answers.vitals?.value === "string"
       ? String(session.responses.answers.vitals.value)
       : "Assessment details were reviewed during the checklist.";
+  const changeFromBaseline =
+    typeof session.responses?.answers.baseline?.value === "string"
+      ? String(session.responses.answers.baseline.value)
+      : `New concern reported: ${session.chiefComplaintText.toLowerCase()}.`;
+  const providerBriefText =
+    session.summaryText ??
+    `${session.patientName ?? "Resident"} is being reviewed for ${session.chiefComplaintText.toLowerCase()}. ${changeFromBaseline} Decision needed: ${recommendationText}`;
 
   return {
     ...createBaseSummary(session, recommendation, "READY"),
+    providerBrief: {
+      text: providerBriefText,
+      source: "ai_generated",
+      state: "generated",
+    },
+    decisionNeeded: {
+      text: recommendationText,
+      source: recommendation ? "clinician_authored" : "template_fallback",
+      state: recommendation ? "generated" : "fallback",
+    },
+    derivedContext: {
+      keyPositives: {
+        state: "generated",
+        items: [
+          {
+            text: clinicalUpdate,
+            source: "deterministic",
+          },
+        ],
+      },
+      keyNegatives: {
+        state: "generated",
+        items: [],
+      },
+      changedFromBaseline: {
+        state: "generated",
+        items: [
+          {
+            text: changeFromBaseline,
+            source: "deterministic",
+          },
+        ],
+      },
+      riskFactors: {
+        state: "generated",
+        items: buildSourceFacts(session)
+          .urgencySupportFacts
+          .filter((text) => !/^Priority:/i.test(text))
+          .map((text) => ({
+            text,
+            source: "deterministic" as const,
+          })),
+      },
+      missingCriticalData: {
+        state: "omitted",
+        items: [],
+      },
+    },
+    chartContext: {
+      diagnoses: { items: [], availability: "unavailable", note: "EHR context is not connected in local preview mode." },
+      medications: { items: [], availability: "unavailable", note: "Medication context appears here after EHR integration." },
+      recentChanges: { items: [], availability: "unavailable", note: "Recent orders and chart changes are not available in preview mode." },
+      recentEvents: { items: [], availability: "unavailable", note: "Recent encounters are not available in preview mode." },
+      baseline: {
+        items: [
+          {
+            text: `${session.patientName ?? "Resident"} is in room ${session.patientRoom ?? "--"}.`,
+            source: "deterministic",
+          },
+        ],
+        availability: "available",
+        note: null,
+      },
+      trends: { items: [], availability: "unavailable", note: "Trend data will populate here once linked chart feeds are available." },
+    },
     clinicalSynthesis: {
       keyFindings: {
         state: "generated",
@@ -529,9 +605,7 @@ function buildReadySummary(session: Session, recommendation: string): SummaryOut
         })),
       },
       conciseNarrative: {
-        text:
-          session.summaryText ??
-          `Current bedside findings were reviewed for ${session.chiefComplaintText.toLowerCase()} before provider communication.`,
+        text: providerBriefText,
         source: "ai_generated",
       },
     },
@@ -683,9 +757,7 @@ function buildReadySummary(session: Session, recommendation: string): SummaryOut
       },
     },
     legacy: {
-      summaryText:
-        session.summaryText ??
-        `Current bedside findings were reviewed for ${session.chiefComplaintText.toLowerCase()} before provider communication.`,
+      summaryText: providerBriefText,
       handoffText: [
         `Situation: ${session.patientName ?? "The resident"} has ${session.chiefComplaintText.toLowerCase()}.`,
         `Background: ${session.patientName ?? "The resident"} is in room ${session.patientRoom ?? "--"} and the team completed a ${session.mode.toLowerCase()} prep workflow.`,

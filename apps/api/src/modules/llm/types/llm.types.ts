@@ -95,26 +95,63 @@ export interface ChecklistResult {
 }
 
 export interface SummaryInput {
-  complaint: string;
-  mode: "RAPID" | "FULL";
-  priority: "ROUTINE" | "URGENT" | "STAT";
   patient: {
+    name?: string | null;
+    room?: string | null;
+    mrn?: string | null;
     ageBand: string | null;
     codeStatus: string | null;
     allergiesSummary: string | null;
   };
-  vitals: Array<{ label: string; value: string }>;
-  answeredResponses: Array<{ label: string; section: string; value: string }>;
-  urgencySupportFacts: string[];
-  missingCriticalData: string[];
-  warnings: string[];
-  clinicianRecommendation: string | null;
+  currentConcern?: {
+    complaint: string;
+    mode: "RAPID" | "FULL";
+    priority: "ROUTINE" | "URGENT" | "STAT";
+    recommendation: string | null;
+    fallbackDecisionNeeded: string;
+  } | null;
+  bedsideFacts?: {
+    vitals: Array<{ label: string; value: string }>;
+    positives: string[];
+    negatives: string[];
+    answeredResponses: Array<{ label: string; section: string; value: string }>;
+  } | null;
+  chartContext?: {
+    diagnoses: string[];
+    medications: string[];
+    recentChanges: string[];
+    recentEvents: string[];
+    baseline: string[];
+    trends: string[];
+  } | null;
+  derivedContext?: {
+    keyPositives: string[];
+    keyNegatives: string[];
+    changedFromBaseline: string[];
+    riskFactors: string[];
+    missingCriticalData: string[];
+  } | null;
+  sectionAvailability?: {
+    chartContext: "available" | "unavailable" | "suppressed";
+    changedFromBaseline: "available" | "unavailable" | "suppressed";
+    communication: "available" | "unavailable" | "suppressed";
+  } | null;
+  complaint?: string;
+  mode?: "RAPID" | "FULL";
+  priority?: "ROUTINE" | "URGENT" | "STAT";
+  vitals?: Array<{ label: string; value: string }>;
+  answeredResponses?: Array<{ label: string; section: string; value: string }>;
+  urgencySupportFacts?: string[];
+  missingCriticalData?: string[];
+  warnings?: string[];
+  clinicianRecommendation?: string | null;
 }
 
 export interface SummaryResult {
   summary?: string;
   keyFindings?: string[];
   urgencyLevel?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  providerBrief?: string | null;
   clinicalSynthesis?: {
     keyFindings?: string[];
     urgencyRationale?: string[];

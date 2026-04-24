@@ -62,15 +62,31 @@ The rollback mode for launch is deterministic-only behavior. `mock` is for local
 ### Summary / synthesis
 
 - Healthy:
-  - deterministic source facts and clinician-authored recommendation remain the source of truth
-  - AI assists with concise narrative plus provider-ready drafts
+  - deterministic bedside facts and clinician-authored recommendation remain the source of truth
+  - AI assists with a provider brief plus provider-ready drafts
+  - the page should lead with:
+    - `Provider brief`
+    - `Decision needed`
+    - `Key positives`
+    - `Key negatives`
+    - `Changed from baseline`
+    - filtered `Relevant chart context`
 - Degraded:
-  - deterministic/template fallback drafts remain available
-  - bedside trust copy: `Template fallback in use`
+  - deterministic/template fallback provider briefing and communication drafts remain available
+  - low-signal AI provider briefs are rejected in favor of deterministic wording
+  - bedside trust copy: `Part of this briefing used standard drafting`
 - Disabled:
   - provider calls are skipped entirely
   - deterministic/template-safe outputs are returned
-  - bedside trust copy: `Template fallback in use`
+  - bedside trust copy: `Using standard provider drafting`
+
+### Summary V2 behavior notes
+
+- Raw questionnaire labels must not appear in the provider brief.
+- Raw ISO timestamps must not appear in the provider brief.
+- `Decision needed` should stay present even when wording falls back.
+- `Missing before calling` must stay visible when summary generation is blocked.
+- `Relevant chart context` is EHR-ready and may show truthful unavailable notes until chart feeds are connected.
 
 ### SBAR behavior
 
@@ -91,7 +107,7 @@ The rollback mode for launch is deterministic-only behavior. `mock` is for local
 1. Set `LLM_ENABLE_SUMMARY_SYNTHESIS=false`
 2. Deploy the API
 3. Generate or open a summary
-4. Verify the UI shows `Template fallback in use`
+4. Verify the UI shows truthful standard-drafting fallback copy
 5. Verify summary provenance shows `outcome=disabled` and `fallbackReason=deterministic_only`
 
 ### Full deterministic-only rollback
@@ -109,15 +125,57 @@ Run the automated launch eval suite:
 
 ```bash
 pnpm --filter @careprep/api test -- --run src/__tests__/ai-launch-evals.test.ts
-pnpm --filter @careprep/web test -- --run src/__tests__/summary-view.test.tsx src/__tests__/summary-container.test.tsx
+pnpm --filter @careprep/web test -- --run src/__tests__/summary-view.test.tsx src/__tests__/summary-container.test.tsx src/__tests__/ai-trust.test.ts
 ```
 
 Then verify in the app:
 
 1. Emergency complaint (`CHEST_PAIN`) stays deterministic and usable.
 2. Normal `FALL` flow can show healthy AI metadata.
-3. AI-off mode produces truthful checklist/summary trust messaging.
-4. Blocked summary flow still blocks on deterministic guardrails.
+3. Summary V2 shows provider-focused sections instead of question-label recap cards.
+4. AI-off mode produces truthful checklist/summary trust messaging.
+5. Blocked summary flow still blocks on deterministic guardrails and exposes the missing-data list.
+
+## Summary V2 Manual Evidence Requirements
+
+This runbook section is the operational closure checklist for bead `careprep-3ol.7`.
+
+Required evidence:
+
+- one chart-rich scenario capture
+- one chart-poor scenario capture
+- one degraded, blocked, or AI-off scenario capture
+
+Allowed evidence format:
+
+- screenshot set
+- screen recording
+- written notes with the exact scenario and observed results
+
+Required scenario coverage:
+
+1. `GI` chart-rich with recent antibiotics
+2. `SHORTNESS_OF_BREATH` chart-rich with baseline oxygen change
+3. `FALL` chart-rich on anticoagulation
+4. sparse chart-poor but generation-allowed case
+5. blocked missing-data case
+6. mixed-version rollout case
+7. AI-off or deterministic fallback case
+
+Required reviewer checklist:
+
+- provider brief is visible above the fold
+- decision-needed text is visible without opening secondary chrome
+- key positives, key negatives, and changed-from-baseline are visually distinct
+- chart context is either relevant or truthfully unavailable
+- no raw question labels or ISO timestamps appear on the clinician-facing surface
+- communication tabs do not feel dead or misleading
+
+Signoff rule:
+
+- record the reviewer name in the release handoff
+- if a clinician or stakeholder reviewed the output, record that signoff explicitly
+- if no clinician reviewed it, record the internal reviewer and the reason clinician review was unavailable
 
 ## Optional Live OpenAI Smoke Check
 
@@ -133,7 +191,7 @@ pnpm --filter @careprep/api test:openai-smoke
 Expected outcome:
 
 - the checklist smoke test returns `provider=openai`, `outcome=success`, and no fallback
-- the summary smoke test returns `provider=openai`, `outcome=success`, and populated `clinicalSynthesis` plus communication drafts
+- the summary smoke test returns `provider=openai`, `outcome=success`, and populated `providerBrief` plus communication drafts
 - the direct handoff smoke test returns `provider=openai`, `outcome=success`, and populated SBAR fields
 - the smoke harness uses test-only expanded provider timeouts; it does not change launch runtime timeout budgets
 - no frontend secret exposure is involved; the key remains API-only
@@ -151,6 +209,7 @@ Expected outcome:
 - Inspect summary provenance
 - Confirm `fallbackReason`, `providerState`, `promptId`, and `promptVersion`
 - If `outcome=disabled`, verify whether the summary kill switch was intentionally turned off
+- If the page shows low-signal provider wording or question-label language, treat that as a Summary V2 regression and review the provider-brief prompt contract plus deterministic fallback path
 
 ### “Emergency flow looked different”
 

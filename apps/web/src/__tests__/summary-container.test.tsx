@@ -46,6 +46,10 @@ function buildSummary(): SummaryOutput {
       warnings: [],
       emergency: { active: false, protocol: null },
     },
+    providerBrief: null,
+    decisionNeeded: null,
+    derivedContext: null,
+    chartContext: null,
     clinicalSynthesis: null,
     communication: null,
     clinicianAuthored: {

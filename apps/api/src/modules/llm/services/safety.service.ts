@@ -43,17 +43,7 @@ const checklistSchema = z.object({
 });
 
 const summarySchema = z.object({
-  summary: z.string().optional(),
-  keyFindings: z.array(z.string()).optional(),
-  urgencyLevel: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
-  clinicalSynthesis: z
-    .object({
-      keyFindings: z.array(z.string()).optional(),
-      urgencyRationale: z.array(z.string()).optional(),
-      conciseNarrative: z.string().optional(),
-    })
-    .nullable()
-    .optional(),
+  providerBrief: z.string().nullable().optional(),
   communication: z
     .object({
       sbar: z

@@ -7,18 +7,14 @@ import type { PromptTemplate } from "../../types/prompt.types.js";
 export const generateSummaryV1: PromptTemplate = {
   id: "generate-summary",
   version: 1,
-  systemPrompt: `You are a clinical communication assistant helping nurses prepare provider outreach. Use only the supplied structured input. Do not invent facts, diagnoses, medications, or treatment instructions. You may phrase the clinical picture, but clinician recommendation remains clinician-authored and must not be generated. Return valid JSON only.`,
-  userPromptTemplate: `Use this structured summary input:
+  systemPrompt: `You are a clinical communication assistant helping nurses prepare provider outreach. Use only the supplied structured input. Do not invent facts, diagnoses, medications, treatment instructions, or chart context that is marked unavailable. Clinician recommendation remains clinician-authored and must not be generated. Write concise provider-facing language, not checklist-question language. Do not echo raw question labels, field names, ISO timestamps, or phrases like "captured findings include". Never list every answer back verbatim. Return valid JSON only.`,
+  userPromptTemplate: `Use this structured Summary V2 packet:
 
 {{summaryInput}}
 
 Return JSON with this exact shape:
 {
-  "clinicalSynthesis": {
-    "keyFindings": ["<fact phrased for a clinician>", "..."],
-    "urgencyRationale": ["<why this needs provider attention now>", "..."],
-    "conciseNarrative": "<2-3 sentence synthesis using only the provided facts>"
-  },
+  "providerBrief": "<1-3 sentence provider briefing that states the current concern, bedside picture, key change/risk context, and decision needed using only the provided facts. Write like a nurse briefing a provider, not like a questionnaire recap. Avoid phrases such as 'captured findings include', 'what is', 'any', 'when was', and raw field labels. Use human-readable time phrasing if a time is supplied.>",
   "communication": {
     "sbar": {
       "situation": "<brief situation statement>",

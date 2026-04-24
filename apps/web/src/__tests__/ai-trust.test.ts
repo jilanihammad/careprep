@@ -83,7 +83,7 @@ describe("AI trust state helpers", () => {
   it("returns summary healthy messaging when synthesis succeeds", () => {
     const trust = getSummaryTrustState(buildSummaryProvenance());
 
-    expect(trust.title).toBe("AI-assisted synthesis");
+    expect(trust.title).toBe("AI-assisted provider briefing");
     expect(trust.tone).toBe("healthy");
   });
 
@@ -99,7 +99,7 @@ describe("AI trust state helpers", () => {
       }),
     );
 
-    expect(trust.title).toBe("Using standard drafting");
+    expect(trust.title).toBe("Using standard provider drafting");
     expect(trust.tone).toBe("disabled");
   });
 

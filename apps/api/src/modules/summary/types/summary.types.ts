@@ -5,6 +5,10 @@ import type {
   SummaryArtifactState,
   GuardrailFinding,
   Readiness,
+  SummaryChartContext,
+  SummaryDerivedContext,
+  SummaryListItem,
+  SummarySectionAvailabilityState,
 } from "@careprep/shared";
 
 export type SummaryOutput = SharedSummaryOutput;
@@ -53,22 +57,85 @@ export interface SummaryGenerationInput {
     emergency: Readiness["emergency"];
   };
   promptContext: {
-    complaint: string;
-    mode: "RAPID" | "FULL";
-    priority: "ROUTINE" | "URGENT" | "STAT";
     patient: {
+      name?: string | null;
+      room?: string | null;
+      mrn?: string | null;
       ageBand: string | null;
       codeStatus: string | null;
       allergiesSummary: string | null;
     };
-    vitals: Array<{ label: string; value: string }>;
-    answeredResponses: Array<{ label: string; section: string; value: string }>;
-    urgencySupportFacts: string[];
-    missingCriticalData: string[];
-    warnings: string[];
-    clinicianRecommendation: string | null;
+    currentConcern: {
+      complaint: string;
+      mode: "RAPID" | "FULL";
+      priority: "ROUTINE" | "URGENT" | "STAT";
+      recommendation: string | null;
+      fallbackDecisionNeeded: string;
+    };
+    bedsideFacts: {
+      vitals: Array<{ label: string; value: string }>;
+      positives: string[];
+      negatives: string[];
+      answeredResponses: Array<{ label: string; section: string; value: string }>;
+    };
+    chartContext: {
+      diagnoses: string[];
+      medications: string[];
+      recentChanges: string[];
+      recentEvents: string[];
+      baseline: string[];
+      trends: string[];
+    };
+    derivedContext: {
+      keyPositives: string[];
+      keyNegatives: string[];
+      changedFromBaseline: string[];
+      riskFactors: string[];
+      missingCriticalData: string[];
+    };
+    sectionAvailability: {
+      chartContext: SummarySectionAvailabilityState;
+      changedFromBaseline: SummarySectionAvailabilityState;
+      communication: SummarySectionAvailabilityState;
+    };
   };
 }
+
+export interface SummaryChartContextAdapterGroup {
+  items: SummaryListItem[];
+  availability: SummarySectionAvailabilityState;
+  note: string | null;
+}
+
+export interface ClinicalSummaryPacket {
+  patient: {
+    name: string | null;
+    room: string | null;
+    mrn: string | null;
+    ageBand: string | null;
+    codeStatus: string | null;
+    allergiesSummary: string | null;
+  };
+  currentConcern: {
+    complaint: string;
+    mode: "RAPID" | "FULL";
+    priority: "ROUTINE" | "URGENT" | "STAT";
+    recommendation: string | null;
+    fallbackDecisionNeeded: string;
+  };
+  bedsideFacts: {
+    vitals: SummaryAnsweredResponse[];
+    answeredResponses: SummaryAnsweredResponse[];
+  };
+  chartContext: SummaryChartContext;
+  sectionAvailability: {
+    chartContext: SummarySectionAvailabilityState;
+    changedFromBaseline: SummarySectionAvailabilityState;
+    communication: SummarySectionAvailabilityState;
+  };
+}
+
+export type SummaryDerivedContextAdapter = SummaryDerivedContext;
 
 export interface ArtifactStatus {
   state: SummaryArtifactState;
