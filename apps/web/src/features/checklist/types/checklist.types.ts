@@ -41,7 +41,7 @@ export interface ChecklistSectionProps {
 export interface ChecklistQuestionProps {
   id: string;
   text: string;
-  type: "text" | "number" | "boolean" | "select" | "multi-select";
+  type: "text" | "number" | "boolean" | "select" | "multi-select" | "timestamp";
   required: boolean;
   source?: ChecklistQuestionProvenanceKind;
   provenance?: ChecklistQuestionProvenance;

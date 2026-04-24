@@ -17,6 +17,28 @@ const ehrStatusLabel: Record<string, string> = {
   failed: "EHR (failed)",
 };
 
+function formatDateTimeLocalValue(value: unknown): string {
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+    return "";
+  }
+
+  const date = new Date(value);
+  const pad = (part: number) => String(part).padStart(2, "0");
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function normalizeDateTimeLocalValue(value: string): string | undefined {
+  if (!value) return undefined;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return undefined;
+  }
+
+  return date.toISOString();
+}
+
 export function ChecklistQuestion({
   id,
   text,
@@ -72,6 +94,15 @@ export function ChecklistQuestion({
           }
           onChange={(e) => handleChange(e.target.value ? Number(e.target.value) : "")}
           placeholder="Enter value..."
+        />
+      )}
+
+      {type === "timestamp" && (
+        <Input
+          id={`q-${id}`}
+          type="datetime-local"
+          value={formatDateTimeLocalValue(effectiveValue)}
+          onChange={(e) => handleChange(normalizeDateTimeLocalValue(e.target.value))}
         />
       )}
 

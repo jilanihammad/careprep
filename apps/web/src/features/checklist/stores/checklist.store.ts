@@ -46,6 +46,64 @@ interface EmergencyAckEntry {
   acknowledgedAt: string;
 }
 
+function getQuestionTypeById(sections: ChecklistSection[], questionId: string) {
+  for (const section of sections) {
+    const match = section.questions.find((question) => question.id === questionId);
+    if (match) return match.type;
+  }
+
+  return undefined;
+}
+
+function normalizeResponseValue(value: unknown, questionType: string | undefined) {
+  if (value === undefined) {
+    return { keep: false as const };
+  }
+
+  if (questionType !== "timestamp") {
+    return { keep: true as const, value };
+  }
+
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { keep: false as const };
+  }
+
+  const timestamp = new Date(value);
+  if (Number.isNaN(timestamp.getTime())) {
+    return { keep: false as const };
+  }
+
+  return { keep: true as const, value: timestamp.toISOString() };
+}
+
+function sanitizeResponses(
+  sections: ChecklistSection[],
+  responses: Record<string, ResponseValue>,
+): Record<string, ResponseValue> {
+  return Object.fromEntries(
+    Object.entries(responses).flatMap(([questionId, response]) => {
+      const normalized = normalizeResponseValue(
+        response?.value,
+        getQuestionTypeById(sections, questionId),
+      );
+
+      if (!normalized.keep) {
+        return [];
+      }
+
+      return [
+        [
+          questionId,
+          {
+            ...response,
+            value: normalized.value,
+          },
+        ],
+      ];
+    }),
+  );
+}
+
 interface ChecklistState {
   sessionId: string | null;
   sections: ChecklistSection[];
@@ -97,7 +155,7 @@ export const useChecklistStore = create<ChecklistState>()(
         set({
           sessionId,
           sections,
-          responses,
+          responses: sanitizeResponses(sections, responses),
           emergencyAcknowledged: false,
           emergencyAck: null,
           dirty: false,
@@ -105,17 +163,34 @@ export const useChecklistStore = create<ChecklistState>()(
         }),
 
       setResponse: (questionId, value) =>
-        set((state) => ({
-          responses: {
-            ...state.responses,
-            [questionId]: {
-              value,
-              answeredAt: new Date().toISOString(),
-              source: "nurse",
+        set((state) => {
+          const normalized = normalizeResponseValue(
+            value,
+            getQuestionTypeById(state.sections, questionId),
+          );
+
+          if (!normalized.keep) {
+            const nextResponses = { ...state.responses };
+            delete nextResponses[questionId];
+
+            return {
+              responses: nextResponses,
+              dirty: true,
+            };
+          }
+
+          return {
+            responses: {
+              ...state.responses,
+              [questionId]: {
+                value: normalized.value,
+                answeredAt: new Date().toISOString(),
+                source: "nurse",
+              },
             },
-          },
-          dirty: true,
-        })),
+            dirty: true,
+          };
+        }),
 
       acknowledgeEmergency: (userId: string, role: string) => {
         const entry: EmergencyAckEntry = {

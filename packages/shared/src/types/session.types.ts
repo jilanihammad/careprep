@@ -2,7 +2,13 @@
 
 import type { AiRuntimeMetadata } from "./ai.types.js";
 
-export type AnswerType = "text" | "number" | "boolean" | "select" | "multi-select";
+export type AnswerType =
+  | "text"
+  | "number"
+  | "boolean"
+  | "select"
+  | "multi-select"
+  | "timestamp";
 
 /** Maps backend question types (Prisma AnswerType) to frontend display types. */
 const QUESTION_TYPE_MAP: Record<string, AnswerType> = {
@@ -11,7 +17,7 @@ const QUESTION_TYPE_MAP: Record<string, AnswerType> = {
   YES_NO: "boolean",
   SELECT: "select",
   MULTI_SELECT: "multi-select",
-  TIMESTAMP: "text",
+  TIMESTAMP: "timestamp",
 };
 
 /** Convert a backend answer type to its frontend display type. */

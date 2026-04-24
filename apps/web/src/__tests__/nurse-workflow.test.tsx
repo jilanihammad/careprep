@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { PatientCard } from "@/features/patient/components/PatientCard";
@@ -131,6 +131,31 @@ describe("ChecklistQuestion", () => {
     );
 
     expect(screen.getByText("EHR")).toBeInTheDocument();
+  });
+
+  it("renders a datetime input for timestamp questions and normalizes to ISO", async () => {
+    const onChange = vi.fn();
+
+    render(
+      <ChecklistQuestion
+        id="q5"
+        text="Last bowel movement"
+        type="timestamp"
+        required={false}
+        value="2026-04-23T18:30:00.000Z"
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByLabelText("Last bowel movement");
+    expect(input).toHaveAttribute("type", "datetime-local");
+
+    fireEvent.change(input, { target: { value: "2026-04-23T11:45" } });
+
+    const lastCall = onChange.mock.calls.at(-1);
+    expect(lastCall?.[0]).toBe("q5");
+    expect(typeof lastCall?.[1]).toBe("string");
+    expect(new Date(lastCall?.[1] as string).toISOString()).toBe(lastCall?.[1]);
   });
 });
 
@@ -291,13 +316,74 @@ describe("Checklist Store", () => {
   it("updates responses and marks dirty", () => {
     const { init, setResponse } = useChecklistStore.getState();
 
-    init("sess-2", [], {});
+    init(
+      "sess-2",
+      [{ id: "s1", title: "Assessment", questions: [{ id: "q1", text: "Complaint", type: "text", required: false }] }],
+      {},
+    );
     setResponse("q1", "chest pain");
 
     const state = useChecklistStore.getState();
     expect(state.responses["q1"]).toBeDefined();
     expect(state.responses["q1"]?.value).toBe("chest pain");
     expect(state.responses["q1"]?.source).toBe("nurse");
+    expect(state.dirty).toBe(true);
+  });
+
+  it("sanitizes persisted timestamp responses and drops invalid values", () => {
+    const { init } = useChecklistStore.getState();
+
+    init(
+      "sess-4",
+      [
+        {
+          id: "s1",
+          title: "Assessment",
+          questions: [
+            { id: "q-ts", text: "Observed at", type: "timestamp", required: false },
+            { id: "q-text", text: "Notes", type: "text", required: false },
+          ],
+        },
+      ],
+      {
+        "q-ts": {
+          value: "not-a-date",
+          answeredAt: "2026-04-23T00:00:00.000Z",
+          source: "nurse",
+        },
+        "q-text": {
+          value: "baseline unchanged",
+          answeredAt: "2026-04-23T00:00:00.000Z",
+          source: "nurse",
+        },
+      },
+    );
+
+    const state = useChecklistStore.getState();
+    expect(state.responses["q-ts"]).toBeUndefined();
+    expect(state.responses["q-text"]?.value).toBe("baseline unchanged");
+  });
+
+  it("removes a timestamp response when the field is cleared", () => {
+    const { init, setResponse } = useChecklistStore.getState();
+
+    init(
+      "sess-5",
+      [
+        {
+          id: "s1",
+          title: "Assessment",
+          questions: [{ id: "q-ts", text: "Observed at", type: "timestamp", required: false }],
+        },
+      ],
+      {},
+    );
+
+    setResponse("q-ts", "2026-04-23T11:45");
+    setResponse("q-ts", undefined);
+
+    const state = useChecklistStore.getState();
+    expect(state.responses["q-ts"]).toBeUndefined();
     expect(state.dirty).toBe(true);
   });
 
