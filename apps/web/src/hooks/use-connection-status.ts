@@ -10,10 +10,9 @@ import { useState, useEffect, useCallback } from "react";
  *                  UI can show a "reconnected" notice before auto-dismissing.
  */
 export function useConnectionStatus() {
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  );
+  const [isOnline, setIsOnline] = useState(true);
   const [wasOffline, setWasOffline] = useState(false);
+  const [hasHydrated, setHasHydrated] = useState(false);
 
   const handleOnline = useCallback(() => {
     setIsOnline(true);
@@ -34,6 +33,11 @@ export function useConnectionStatus() {
   }, [wasOffline]);
 
   useEffect(() => {
+    setHasHydrated(true);
+    setIsOnline(window.navigator.onLine);
+  }, []);
+
+  useEffect(() => {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -42,5 +46,5 @@ export function useConnectionStatus() {
     };
   }, [handleOnline, handleOffline]);
 
-  return { isOnline, wasOffline };
+  return { isOnline, wasOffline, hasHydrated };
 }

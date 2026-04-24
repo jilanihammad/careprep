@@ -8,9 +8,9 @@ import { Alert } from "@/components/ui/alert";
  * Auto-dismisses 3 s after connectivity is restored.
  */
 export function ConnectionBanner() {
-  const { isOnline, wasOffline } = useConnectionStatus();
+  const { isOnline, wasOffline, hasHydrated } = useConnectionStatus();
 
-  if (isOnline && !wasOffline) return null;
+  if (!hasHydrated || (isOnline && !wasOffline)) return null;
 
   return (
     <div className="px-4 pt-2 tablet:px-0">

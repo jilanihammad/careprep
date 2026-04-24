@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -103,6 +103,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [todayLabel, setTodayLabel] = useState("Today");
 
   const isAdmin = user?.role ? ADMIN_ROLES.has(user.role) : false;
   const navItems = isAdmin ? [...clinicianNavItems, ...adminNavItems] : clinicianNavItems;
@@ -110,15 +111,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     () => SECTION_COPY.find((entry) => pathname.startsWith(entry.match)) ?? SECTION_COPY[0]!,
     [pathname],
   );
-  const todayLabel = useMemo(
-    () =>
+  useEffect(() => {
+    setTodayLabel(
       new Intl.DateTimeFormat("en-US", {
         weekday: "short",
         month: "short",
         day: "numeric",
       }).format(new Date()),
-    [],
-  );
+    );
+  }, []);
 
   return (
     <div className="app-shell-grid relative min-h-screen overflow-hidden bg-[hsl(var(--background))]">
