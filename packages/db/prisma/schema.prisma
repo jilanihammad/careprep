@@ -63,6 +63,25 @@ enum ReviewStatus {
   REJECTED
 }
 
+enum FollowUpTaskStatus {
+  OPEN
+  COMPLETED
+  CANCELED
+}
+
+enum FollowUpTaskSource {
+  MANUAL
+  MISSING_DATA_SUGGESTION
+  PROVIDER_RESPONSE_SUGGESTION
+  RECOMMENDATION_SUGGESTION
+  AI_SUGGESTION
+}
+
+enum FollowUpTaskPriority {
+  ROUTINE
+  URGENT
+}
+
 // ---------------------
 // Models
 // ---------------------
@@ -81,6 +100,7 @@ model Organization {
   userFacilities   UserFacility[]
   patients         Patient[]
   sessions         Session[]
+  followUpTasks    FollowUpTask[]
   questionBankItems QuestionBankItem[]
   subscription     Subscription?
   deviceTrusts     DeviceTrust[]
@@ -105,6 +125,10 @@ model User {
   auditLogs      AuditLog[]
   refreshTokens  RefreshToken[]
   deviceTrusts   DeviceTrust[]
+  createdTasks   FollowUpTask[] @relation("FollowUpTaskCreatedBy")
+  completedTasks FollowUpTask[] @relation("FollowUpTaskCompletedBy")
+  canceledTasks  FollowUpTask[] @relation("FollowUpTaskCanceledBy")
+  providerResponses Session[]   @relation("SessionProviderResponseUser")
 }
 
 model UserFacility {
@@ -137,6 +161,7 @@ model Patient {
 
   facility Organization @relation(fields: [facilityId], references: [id])
   sessions Session[]
+  followUpTasks FollowUpTask[]
 
   @@unique([facilityId, mrn])
   @@index([facilityId])
@@ -168,6 +193,9 @@ model Session {
   readinessJson       Json?
   synthesisJson       Json?
   clinicianRecommendation String?
+  providerResponseText      String?
+  providerResponseUpdatedAt DateTime?
+  providerResponseUserId    String?          @db.Uuid
   summaryText         String?
   handoffText         String?
   promptVersion       String?
@@ -181,10 +209,45 @@ model Session {
   patient           Patient           @relation(fields: [patientId], references: [id])
   facility          Organization      @relation(fields: [facilityId], references: [id])
   complaintCategory ComplaintCategory @relation(fields: [complaintCategoryId], references: [id])
+  providerResponseUser User?          @relation("SessionProviderResponseUser", fields: [providerResponseUserId], references: [id])
+  followUpTasks      FollowUpTask[]
 
   @@index([facilityId])
   @@index([userId, createdAt])
   @@index([patientId])
+}
+
+model FollowUpTask {
+  id                String               @id @default(uuid()) @db.Uuid
+  facilityId        String               @db.Uuid
+  patientId         String               @db.Uuid
+  sessionId         String?              @db.Uuid
+  title             String
+  description       String?
+  dueAt             DateTime?
+  priority          FollowUpTaskPriority @default(ROUTINE)
+  status            FollowUpTaskStatus   @default(OPEN)
+  source            FollowUpTaskSource   @default(MANUAL)
+  sourceDetail      String?
+  createdByUserId   String               @db.Uuid
+  completedByUserId String?              @db.Uuid
+  canceledByUserId  String?              @db.Uuid
+  completedAt       DateTime?
+  canceledAt        DateTime?
+  cancelReason      String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  facility    Organization @relation(fields: [facilityId], references: [id])
+  patient     Patient      @relation(fields: [patientId], references: [id])
+  session     Session?     @relation(fields: [sessionId], references: [id])
+  createdBy   User         @relation("FollowUpTaskCreatedBy", fields: [createdByUserId], references: [id])
+  completedBy User?        @relation("FollowUpTaskCompletedBy", fields: [completedByUserId], references: [id])
+  canceledBy  User?        @relation("FollowUpTaskCanceledBy", fields: [canceledByUserId], references: [id])
+
+  @@index([facilityId, status, dueAt])
+  @@index([patientId, status])
+  @@index([sessionId])
 }
 
 model QuestionBankItem {

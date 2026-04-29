@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
   Stethoscope,
+  TimerReset,
   Users,
   X,
 } from "lucide-react";
@@ -38,6 +39,12 @@ const clinicianNavItems: NavItem[] = [
     label: "Patients",
     description: "Roster and prep starts",
     icon: Users,
+  },
+  {
+    href: "/priorities",
+    label: "Priorities",
+    description: "Needs action now",
+    icon: TimerReset,
   },
   {
     href: "/checklists",
@@ -76,6 +83,11 @@ const SECTION_COPY = [
     match: "/patients",
     title: "Patient Command Center",
     subtitle: "Launch prep quickly, track active work, and keep the roster operational.",
+  },
+  {
+    match: "/priorities",
+    title: "Shift Priorities",
+    subtitle: "See overdue follow-ups, blocked prep, and urgent resident work in one queue.",
   },
   {
     match: "/checklists",

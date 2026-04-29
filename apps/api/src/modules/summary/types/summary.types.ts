@@ -146,6 +146,7 @@ export interface ArtifactStatus {
 
 export interface GenerateSummaryInput {
   sessionId: string;
+  facilityId?: string;
   userId: string;
   nurseRecommendation?: string;
 }

@@ -2,6 +2,7 @@ import rateLimit from "@fastify/rate-limit";
 import fp from "fastify-plugin";
 import type { FastifyPluginAsync } from "fastify";
 import { rateLimitTiers } from "../security/rate-limit.config.js";
+import { rateLimitKey } from "./rate-limit-key.js";
 
 /**
  * LLM generation rate-limit plugin — applies the LLM tier (10/min/user) to generation routes.
@@ -13,9 +14,7 @@ const llmRateLimitPlugin: FastifyPluginAsync = async (app) => {
     timeWindow: rateLimitTiers.llmGeneration.timeWindow,
     nameSpace: "llm-gen-",
     hook: "onRequest",
-    keyGenerator: (request) => {
-      return request.user?.sub ?? request.ip;
-    },
+    keyGenerator: rateLimitKey,
     allowList: [],
     errorResponseBuilder: () => ({
       statusCode: 429,

@@ -11,7 +11,12 @@ export interface SummaryViewProps {
   summary: SummaryOutput;
   recommendation: string;
   onRecommendationChange: (value: string) => void;
+  providerResponse?: string;
+  onProviderResponseChange?: (value: string) => void;
   isSavingRecommendation: boolean;
+  isSavingProviderResponse?: boolean;
+  providerResponseError?: string | null;
+  onRetryProviderResponse?: () => void;
   isGenerating: boolean;
   onGenerate: () => void;
 }

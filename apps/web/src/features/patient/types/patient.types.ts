@@ -8,6 +8,8 @@ export interface PatientCardProps {
   room: string;
   mrn: string;
   activeSessionId: string | null;
+  openTaskCount?: number;
+  overdueTaskCount?: number;
   onContinuePrep?: (sessionId: string) => void;
   onStartPrep?: (patientId: string) => void;
 }

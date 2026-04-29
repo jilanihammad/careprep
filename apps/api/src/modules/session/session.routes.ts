@@ -12,6 +12,7 @@ import { UserRole } from "@careprep/db";
  *   POST   /sessions/:id/select-complaint   — select complaint category
  *   POST   /sessions/:id/generate-checklist — generate checklist
  *   POST   /sessions/:id/responses          — capture response
+ *   POST   /sessions/:id/extract-responses  — suggest responses from dictated note
  */
 export function buildSessionRoutes(
   controller: SessionController,
@@ -54,6 +55,10 @@ export function buildSessionRoutes(
 
     app.post("/sessions/:id/responses", { preHandler: nurseAndAbove }, (req, reply) =>
       controller.updateResponse(req, reply),
+    );
+
+    app.post("/sessions/:id/extract-responses", { preHandler: nurseAndAbove }, (req, reply) =>
+      controller.extractResponses(req, reply),
     );
   };
 }

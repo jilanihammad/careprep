@@ -9,7 +9,21 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api-client";
 import { useAutosave } from "@/hooks/use-autosave";
 import { SummaryView } from "../components/SummaryView";
-import { useGenerateSummary, useSummary, useUpdateNurseRecommendation } from "../hooks/useSummary";
+import { FollowUpTasksPanel } from "../components/FollowUpTasksPanel";
+import { useSession } from "@/features/checklist/hooks/useSession";
+import {
+  useGenerateSummary,
+  useSummary,
+  useUpdateNurseRecommendation,
+  useUpdateProviderResponse,
+} from "../hooks/useSummary";
+import {
+  useCompleteTask,
+  useCreateTask,
+  useTasks,
+  useTaskSuggestions,
+} from "@/features/tasks/hooks/useTasks";
+import type { FollowUpTask, FollowUpTaskSuggestion } from "@careprep/shared";
 
 interface SummaryContainerProps {
   sessionId: string;
@@ -17,15 +31,29 @@ interface SummaryContainerProps {
 
 export function SummaryContainer({ sessionId }: SummaryContainerProps) {
   const { data: summary, isLoading, error } = useSummary(sessionId);
+  const { data: session } = useSession(sessionId);
+  const { data: taskData, isLoading: tasksLoading } = useTasks({ sessionId, status: "OPEN" });
+  const { data: suggestionData } = useTaskSuggestions(sessionId);
   const generateSummary = useGenerateSummary();
   const updateRecommendation = useUpdateNurseRecommendation();
+  const updateProviderResponse = useUpdateProviderResponse();
+  const createTask = useCreateTask();
+  const completeTask = useCompleteTask();
   const [recommendation, setRecommendation] = useState("");
+  const [providerResponse, setProviderResponse] = useState("");
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [providerResponseError, setProviderResponseError] = useState<string | null>(null);
   const generationRequestedRef = useRef(false);
+  const hydratedSummaryRef = useRef(false);
+  const providerResponseDirtyRef = useRef(false);
 
   useEffect(() => {
     if (!summary) return;
     setRecommendation(summary.clinicianAuthored.recommendation ?? "");
+    if (!providerResponseDirtyRef.current) {
+      setProviderResponse(summary.clinicianAuthored.providerResponse?.text ?? "");
+    }
+    hydratedSummaryRef.current = true;
   }, [summary]);
 
   useEffect(() => {
@@ -64,7 +92,24 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
     });
   }, [recommendation, sessionId, updateRecommendation]);
 
-  useAutosave(recommendation, handleSave, 2000);
+  useAutosave(recommendation, handleSave, 2000, hydratedSummaryRef.current && !isLoading);
+
+  const handleProviderResponseSave = useCallback(async () => {
+    if (!sessionId) return;
+    try {
+      await updateProviderResponse.mutateAsync({
+        sessionId,
+        providerResponse,
+      });
+      providerResponseDirtyRef.current = false;
+      setProviderResponseError(null);
+    } catch {
+      setProviderResponseError("Provider response was not saved. Your typed text is still here.");
+      throw new Error("Provider response save failed");
+    }
+  }, [providerResponse, sessionId, updateProviderResponse]);
+
+  useAutosave(providerResponse, handleProviderResponseSave, 2000, hydratedSummaryRef.current && !isLoading);
 
   if (isLoading) {
     return (
@@ -132,7 +177,16 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
             summary={summary}
             recommendation={recommendation}
             onRecommendationChange={setRecommendation}
+            providerResponse={providerResponse}
+            onProviderResponseChange={(value) => {
+              providerResponseDirtyRef.current = true;
+              setProviderResponse(value);
+              setProviderResponseError(null);
+            }}
             isSavingRecommendation={updateRecommendation.isPending}
+            isSavingProviderResponse={updateProviderResponse.isPending}
+            providerResponseError={providerResponseError}
+            onRetryProviderResponse={handleProviderResponseSave}
             isGenerating={generateSummary.isPending}
             onGenerate={() => {
               generationRequestedRef.current = true;
@@ -145,6 +199,31 @@ export function SummaryContainer({ sessionId }: SummaryContainerProps) {
                 ),
               });
             }}
+          />
+        ) : null}
+
+        {!error && summary ? (
+          <SummaryTasksBridge
+            patientId={session?.patientId}
+            tasks={taskData?.tasks ?? []}
+            suggestions={suggestionData?.suggestions ?? []}
+            isLoading={tasksLoading}
+            isCreating={createTask.isPending}
+            isCompleting={completeTask.isPending}
+            onCreate={(input) => {
+              if (!session?.patientId) return;
+              createTask.mutate({
+                patientId: session.patientId,
+                sessionId,
+                title: input.title,
+                description: input.description,
+                dueAt: input.dueAt,
+                priority: input.priority,
+                source: input.source,
+                sourceDetail: input.sourceDetail,
+              });
+            }}
+            onComplete={(taskId) => completeTask.mutate(taskId)}
           />
         ) : null}
       </div>
@@ -198,4 +277,44 @@ function resolveGenerationRecommendation(localValue: string, persistedValue: str
     return trimmedLocal;
   }
   return persistedValue ?? localValue;
+}
+
+function SummaryTasksBridge({
+  patientId,
+  tasks,
+  suggestions,
+  isLoading,
+  isCreating,
+  isCompleting,
+  onCreate,
+  onComplete,
+}: {
+  patientId: string | undefined;
+  tasks: FollowUpTask[];
+  suggestions: FollowUpTaskSuggestion[];
+  isLoading: boolean;
+  isCreating: boolean;
+  isCompleting: boolean;
+  onCreate: (input: {
+    title: string;
+    description?: string | null;
+    dueAt?: string | null;
+    priority: "ROUTINE" | "URGENT";
+    source: FollowUpTask["source"];
+    sourceDetail?: string | null;
+  }) => void;
+  onComplete: (taskId: string) => void;
+}) {
+  return (
+    <FollowUpTasksPanel
+      patientId={patientId}
+            tasks={tasks}
+      suggestions={suggestions}
+      isLoading={isLoading}
+      isCreating={isCreating}
+      isCompleting={isCompleting}
+      onCreate={onCreate}
+      onComplete={onComplete}
+    />
+  );
 }

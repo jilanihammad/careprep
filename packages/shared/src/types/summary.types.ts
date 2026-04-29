@@ -131,6 +131,12 @@ export interface SummaryClinicianAuthored {
   recommendation: string | null;
   status: "provided" | "awaiting_clinician_recommendation";
   updatedAt: string | null;
+  providerResponse?: {
+    text: string | null;
+    status: "provided" | "awaiting_provider_response";
+    updatedAt: string | null;
+    userId: string | null;
+  };
 }
 
 export interface SummaryArtifactProvenance {

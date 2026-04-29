@@ -58,6 +58,7 @@ function buildMockPrisma(overrides: Record<string, unknown> = {}) {
   return {
     session: {
       findUnique: vi.fn().mockResolvedValue(session),
+      findFirst: vi.fn().mockResolvedValue(session),
     },
   } as unknown as PrismaClient;
 }
@@ -72,6 +73,7 @@ function buildMockRepo(overrides: Partial<ISummaryRepository> = {}): ISummaryRep
     }),
     saveSummary: vi.fn().mockResolvedValue(undefined),
     updateRecommendation: vi.fn().mockResolvedValue(undefined),
+    updateProviderResponse: vi.fn().mockResolvedValue(1),
     ...overrides,
   };
 }
@@ -349,6 +351,7 @@ describe("SummaryService", () => {
 
     expect(repo.updateRecommendation).toHaveBeenCalledWith({
       sessionId: "sess-001",
+      facilityId: undefined,
       clinicianRecommendation: "Request provider callback for worsening oxygen needs.",
     });
     expect(result.clinicianAuthored.status).toBe("provided");
@@ -447,5 +450,29 @@ describe("SummaryService", () => {
       "Call provider now for worsening oxygen needs.",
     );
     expect(result.legacy.handoffText).toContain("Call provider now for worsening oxygen needs.");
+  });
+
+  it("scopes provider response updates and reads to the authenticated facility", async () => {
+    const service = new SummaryService(repo, prisma, readinessService, llmService as never);
+
+    await service.updateProviderResponse(
+      "sess-001",
+      "facility-001",
+      "user-001",
+      "Start clear liquids and call back if pain worsens.",
+    );
+
+    expect(prisma.session.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "sess-001", facilityId: "facility-001" },
+      }),
+    );
+    expect(repo.updateProviderResponse).toHaveBeenCalledWith({
+      sessionId: "sess-001",
+      facilityId: "facility-001",
+      userId: "user-001",
+      providerResponse: "Start clear liquids and call back if pain worsens.",
+    });
+    expect(repo.getSession).toHaveBeenCalledWith("sess-001", "facility-001");
   });
 });

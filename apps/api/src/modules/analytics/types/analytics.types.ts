@@ -28,6 +28,13 @@ export interface AnalyticsQuery {
   nurseId?: string;
 }
 
+export interface UnresolvedRiskQuery {
+  facilityId: string;
+  from: Date;
+  to: Date;
+  limit: number;
+}
+
 export interface MetricBucket {
   period: string; // ISO date or hour label
   value: number;

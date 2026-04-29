@@ -41,11 +41,25 @@ export const queryKeys = {
     byStatus: (status: string) => ["sessions", "byStatus", status] as const,
   },
 
+  tasks: {
+    all: ["tasks"] as const,
+    list: (filters: Record<string, unknown>) => ["tasks", "list", filters] as const,
+    suggestions: (sessionId: string) => ["tasks", "suggestions", sessionId] as const,
+  },
+
+  priorities: {
+    all: ["priorities"] as const,
+    list: (facilityId: string | undefined, windowHours?: number) =>
+      ["priorities", "list", facilityId ?? "unknown", windowHours ?? 24] as const,
+  },
+
   admin: {
     all: ["admin"] as const,
     users: () => ["admin", "users"] as const,
     facilities: () => ["admin", "facilities"] as const,
     auditLog: (page?: number) => ["admin", "audit-log", page ?? 1] as const,
+    unresolvedRisk: (facilityId: string | undefined, from: string, to: string) =>
+      ["admin", "unresolved-risk", facilityId ?? "unknown", from, to] as const,
   },
 } as const;
 

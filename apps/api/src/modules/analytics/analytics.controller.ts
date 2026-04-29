@@ -63,4 +63,26 @@ export class AnalyticsController {
       .header("Content-Disposition", `attachment; filename=${filename}`)
       .send(csv);
   }
+
+  /** GET /facilities/:id/analytics/unresolved-risk */
+  async unresolvedRisk(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const facilityId = request.user.fid;
+    const parsed = analyticsQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      throw new ValidationError("Invalid unresolved risk query", parsed.error.flatten());
+    }
+
+    const query = request.query as { limit?: string };
+    if (!this.analyticsService.unresolvedRisk) {
+      throw new ValidationError("Unresolved risk analytics are not configured");
+    }
+    const result = await this.analyticsService.unresolvedRisk({
+      facilityId,
+      from: parsed.data.from,
+      to: parsed.data.to,
+      limit: query.limit ? Number(query.limit) : 5,
+    });
+
+    await reply.send(result);
+  }
 }

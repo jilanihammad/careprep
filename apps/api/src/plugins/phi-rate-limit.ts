@@ -2,6 +2,7 @@ import rateLimit from "@fastify/rate-limit";
 import fp from "fastify-plugin";
 import type { FastifyPluginAsync } from "fastify";
 import { rateLimitTiers } from "../security/rate-limit.config.js";
+import { rateLimitKey } from "./rate-limit-key.js";
 
 /**
  * PHI rate-limit plugin — applies the PHI tier (60/min/user) to patient and session routes.
@@ -13,9 +14,7 @@ const phiRateLimitPlugin: FastifyPluginAsync = async (app) => {
     timeWindow: rateLimitTiers.phiRead.timeWindow,
     nameSpace: "phi-read-",
     hook: "onRequest",
-    keyGenerator: (request) => {
-      return request.user?.sub ?? request.ip;
-    },
+    keyGenerator: rateLimitKey,
     allowList: [],
     errorResponseBuilder: () => ({
       statusCode: 429,

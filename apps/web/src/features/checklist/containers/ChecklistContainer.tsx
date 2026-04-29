@@ -27,15 +27,17 @@ import { ComplaintSelector } from "../components/ComplaintSelector";
 import { ChecklistSection } from "../components/ChecklistSection";
 import { EmergencyBanner } from "../components/EmergencyBanner";
 import { ReadinessStrip } from "../components/ReadinessStrip";
+import { DictatedNoteCapture } from "../components/DictatedNoteCapture";
 import { useSelectComplaint } from "../hooks/useSelectComplaint";
 import { useSession } from "../hooks/useSession";
-import { useSaveResponses } from "../hooks/useChecklist";
+import { useExtractResponses, useSaveResponses } from "../hooks/useChecklist";
 import { useGuardrails } from "../hooks/useGuardrails";
 import { useReadiness } from "../hooks/useReadiness";
 import { cancelDebouncedSave, useChecklistStore } from "../stores/checklist.store";
 import { apiClient } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import type { ReadinessState } from "@careprep/shared";
+import type { ChecklistExtractionSuggestion } from "@careprep/shared";
 
 interface ChecklistContainerProps {
   sessionId: string;
@@ -48,10 +50,13 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
   const { data: session, isLoading, error } = useSession(sessionId);
   const { data: guardrails } = useGuardrails(sessionId);
   const saveResponses = useSaveResponses();
+  const extractResponses = useExtractResponses();
   const selectComplaint = useSelectComplaint();
   const store = useChecklistStore();
   const localReadiness = useReadiness(store.sections, store.responses);
   const [guardrailError, setGuardrailError] = useState<string | null>(null);
+  const [extractionApplyError, setExtractionApplyError] = useState<string | null>(null);
+  const [extractionChecklistGeneratedAt, setExtractionChecklistGeneratedAt] = useState<string | null>(null);
   const [complaintModalOpen, setComplaintModalOpen] = useState(false);
   const [pendingComplaintText, setPendingComplaintText] = useState("");
   const [pendingComplaintCategoryId, setPendingComplaintCategoryId] = useState<string | null>(null);
@@ -120,6 +125,27 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
       store.setResponse(questionId, value);
     },
     [store],
+  );
+
+  const handleApplySuggestions = useCallback(
+    (suggestions: ChecklistExtractionSuggestion[]) => {
+      if (
+        extractionChecklistGeneratedAt &&
+        extractionChecklistGeneratedAt !== session?.checklist?.generatedAt
+      ) {
+        setExtractionApplyError("Checklist changed after these suggestions were created. Re-run extraction before applying.");
+        return;
+      }
+      const validQuestionIds = new Set(
+        store.sections.flatMap((section) => section.questions.map((question) => question.id)),
+      );
+      for (const suggestion of suggestions) {
+        if (!validQuestionIds.has(suggestion.questionId)) continue;
+        store.setResponse(suggestion.questionId, suggestion.proposedValue);
+      }
+      setExtractionApplyError(null);
+    },
+    [extractionChecklistGeneratedAt, session?.checklist?.generatedAt, store],
   );
 
   const handleAcknowledgeEmergency = useCallback(() => {
@@ -227,6 +253,30 @@ export function ChecklistContainer({ sessionId }: ChecklistContainerProps) {
             tone={checklistTrust.tone}
           />
         ) : null}
+
+        <DictatedNoteCapture
+          isExtracting={extractResponses.isPending}
+          suggestions={extractResponses.data?.suggestions ?? []}
+          errorMessage={
+            extractionApplyError ??
+            (extractResponses.isError
+              ? extractResponses.error?.message ?? "AI suggestions are unavailable."
+              : null)
+          }
+          onExtract={(transcript) =>
+            {
+              const checklistGeneratedAt = session?.checklist?.generatedAt ?? null;
+              setExtractionApplyError(null);
+              setExtractionChecklistGeneratedAt(checklistGeneratedAt);
+              extractResponses.mutate({
+                sessionId,
+                transcript,
+                checklistGeneratedAt: checklistGeneratedAt ?? undefined,
+              });
+            }
+          }
+          onApply={handleApplySuggestions}
+        />
 
         <div className="space-y-4">
           {store.sections.map((section) => (

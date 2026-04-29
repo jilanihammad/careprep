@@ -15,3 +15,9 @@ export const updateRecommendationSchema = z.object({
 });
 
 export type UpdateRecommendationDto = z.infer<typeof updateRecommendationSchema>;
+
+export const updateProviderResponseSchema = z.object({
+  providerResponse: z.string().max(2000),
+});
+
+export type UpdateProviderResponseDto = z.infer<typeof updateProviderResponseSchema>;

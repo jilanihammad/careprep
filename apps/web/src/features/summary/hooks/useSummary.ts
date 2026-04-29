@@ -57,3 +57,27 @@ export function useUpdateNurseRecommendation() {
     },
   });
 }
+
+export function useUpdateProviderResponse() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      providerResponse,
+    }: {
+      sessionId: string;
+      providerResponse: string;
+    }) =>
+      apiClient(`/api/v1/sessions/${sessionId}/summary/provider-response`, {
+        method: "PUT",
+        body: JSON.stringify({ providerResponse }),
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.summaries.detail(variables.sessionId),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}

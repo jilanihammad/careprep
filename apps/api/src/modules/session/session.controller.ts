@@ -7,6 +7,8 @@ import { createSessionSchema } from "./dtos/create-session.dto.js";
 import { selectComplaintSchema } from "./dtos/select-complaint.dto.js";
 import { generateChecklistSchema } from "./dtos/generate-checklist.dto.js";
 import { updateResponseSchema } from "./dtos/update-response.dto.js";
+import { extractResponsesSchema } from "./dtos/extract-responses.dto.js";
+import type { ChecklistExtractionService } from "./services/checklist-extraction.service.js";
 
 type SessionParams = { id: string };
 type SessionListQuery = { patientId?: string; status?: string };
@@ -30,6 +32,7 @@ export class SessionController {
   constructor(
     private readonly sessionService: ISessionService,
     private readonly patientLookup: PatientInfoLookup | null = null,
+    private readonly extractionService: ChecklistExtractionService | null = null,
   ) {}
 
   /** GET /sessions?patientId=...&status=active (patientId optional — omit for facility-wide) */
@@ -177,6 +180,30 @@ export class SessionController {
             skipped: parsed.data.skipped,
           });
     await reply.send(toSessionResponse(session));
+  }
+
+  /** POST /sessions/:id/extract-responses */
+  async extractResponses(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    if (!this.extractionService) {
+      throw new ValidationError("Checklist extraction is not available");
+    }
+    const { id } = request.params as SessionParams;
+    assertUuid(id, "session ID");
+    const facilityId = request.user.fid;
+
+    const parsed = extractResponsesSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      throw new ValidationError("Invalid dictated note", parsed.error.flatten());
+    }
+
+    const result = await this.extractionService.extract({
+      sessionId: id,
+      facilityId,
+      transcript: parsed.data.transcript,
+      timezone: parsed.data.timezone,
+      checklistGeneratedAt: parsed.data.checklistGeneratedAt,
+    });
+    await reply.send(result);
   }
 }
 

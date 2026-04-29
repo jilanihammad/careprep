@@ -26,6 +26,7 @@ export type {
   Subscription,
   RefreshToken,
   DeviceTrust,
+  FollowUpTask,
 } from "@prisma/client";
 
 // Re-export enums
@@ -38,6 +39,9 @@ export {
   SubscriptionTier,
   AnswerType,
   ReviewStatus,
+  FollowUpTaskStatus,
+  FollowUpTaskSource,
+  FollowUpTaskPriority,
 } from "@prisma/client";
 
 // Middleware / extensions

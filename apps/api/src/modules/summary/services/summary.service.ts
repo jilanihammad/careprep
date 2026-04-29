@@ -31,6 +31,12 @@ import {
 
 const AWAITING_RECOMMENDATION = "Request provider guidance on the current change in condition.";
 
+interface ProviderResponseState {
+  text: string | null;
+  updatedAt: Date | null;
+  userId: string | null;
+}
+
 export class SummaryGuardrailBlockedError extends Error {
   constructor(public readonly guardrails: ReadinessResult) {
     super("Summary generation blocked by deterministic guardrails");
@@ -55,13 +61,13 @@ export class SummaryService implements ISummaryService {
     this.generating.add(input.sessionId);
 
     try {
-      const session = await this.getSessionRecord(input.sessionId);
+      const session = await this.getSessionRecord(input.sessionId, input.facilityId);
       const guardrails = await this.readinessService.evaluate(input.sessionId);
       if ((guardrails.proceed?.summaryGeneration ?? "blocked") !== "allowed") {
         throw new SummaryGuardrailBlockedError(guardrails);
       }
 
-      const persisted = await this.repo.getSession(input.sessionId);
+      const persisted = await this.repo.getSession(input.sessionId, input.facilityId);
       const requestRecommendation = normalizeRecommendation(input.nurseRecommendation ?? null);
       const recommendation =
         requestRecommendation ??
@@ -82,18 +88,25 @@ export class SummaryService implements ISummaryService {
         handoffText: buildLegacyHandoffText(synthesis),
       });
 
-      return this.buildOutput(input.sessionId, "READY", synthesis, recommendation);
+      return this.buildOutput(input.sessionId, "READY", synthesis, recommendation, null);
     } finally {
       this.generating.delete(input.sessionId);
     }
   }
 
-  async getBySessionId(sessionId: string): Promise<SummaryOutput> {
-    const session = await this.getSessionRecord(sessionId);
-    const persisted = await this.repo.getSession(sessionId);
+  async getBySessionId(sessionId: string, facilityId?: string): Promise<SummaryOutput> {
+    const session = await this.getSessionRecord(sessionId, facilityId);
+    const persisted = await this.repo.getSession(sessionId, facilityId);
     const recommendation = normalizeRecommendation(
       persisted?.clinicianRecommendation ?? session.clinicianRecommendation ?? null,
     );
+    const providerResponse = persisted
+      ? {
+          text: normalizeRecommendation(persisted.providerResponseText),
+          updatedAt: persisted.providerResponseUpdatedAt ?? null,
+          userId: persisted.providerResponseUserId ?? null,
+        }
+      : null;
 
     if (persisted?.synthesisJson) {
       return this.buildOutput(
@@ -101,6 +114,7 @@ export class SummaryService implements ISummaryService {
         "READY",
         persisted.synthesisJson as SummaryArtifact,
         recommendation,
+        providerResponse,
       );
     }
 
@@ -117,31 +131,64 @@ export class SummaryService implements ISummaryService {
         persisted.summaryText,
         persisted.handoffText,
       );
-      return this.buildOutput(sessionId, "READY", legacyArtifact, recommendation);
+      return this.buildOutput(sessionId, "READY", legacyArtifact, recommendation, providerResponse);
     }
 
     if (this.generating.has(sessionId)) {
-      return this.buildOutput(sessionId, "GENERATING", baseArtifact, recommendation);
+      return this.buildOutput(sessionId, "GENERATING", baseArtifact, recommendation, providerResponse);
     }
 
     if ((guardrails.proceed?.summaryGeneration ?? "blocked") !== "allowed") {
-      return this.buildOutput(sessionId, "GENERATION_BLOCKED", baseArtifact, recommendation);
+      return this.buildOutput(
+        sessionId,
+        "GENERATION_BLOCKED",
+        baseArtifact,
+        recommendation,
+        providerResponse,
+      );
     }
 
-    return this.buildOutput(sessionId, "NO_ARTIFACT", baseArtifact, recommendation);
+    return this.buildOutput(sessionId, "NO_ARTIFACT", baseArtifact, recommendation, providerResponse);
   }
 
-  async updateRecommendation(sessionId: string, recommendation: string): Promise<SummaryOutput> {
-    await this.getSessionRecord(sessionId);
+  async updateRecommendation(
+    sessionId: string,
+    recommendation: string,
+    facilityId?: string,
+  ): Promise<SummaryOutput> {
+    await this.getSessionRecord(sessionId, facilityId);
     await this.repo.updateRecommendation({
       sessionId,
+      facilityId,
       clinicianRecommendation: normalizeRecommendation(recommendation),
     });
-    return this.getBySessionId(sessionId);
+    return this.getBySessionId(sessionId, facilityId);
   }
 
-  async getHandoff(sessionId: string): Promise<SummaryOutput> {
-    return this.getBySessionId(sessionId);
+  async updateProviderResponse(
+    sessionId: string,
+    facilityId: string,
+    userId: string,
+    providerResponse: string,
+  ): Promise<SummaryOutput> {
+    await this.getSessionRecord(sessionId, facilityId);
+    if (!this.repo.updateProviderResponse) {
+      throw new ConflictError("Provider response persistence is not configured");
+    }
+    const updateCount = await this.repo.updateProviderResponse({
+      sessionId,
+      facilityId,
+      userId,
+      providerResponse: normalizeRecommendation(providerResponse),
+    });
+    if (updateCount === 0) {
+      throw new NotFoundError("Session", sessionId);
+    }
+    return this.getBySessionId(sessionId, facilityId);
+  }
+
+  async getHandoff(sessionId: string, facilityId?: string): Promise<SummaryOutput> {
+    return this.getBySessionId(sessionId, facilityId);
   }
 
   private async generateArtifact(
@@ -841,8 +888,9 @@ export class SummaryService implements ISummaryService {
     state: SummaryOutput["state"],
     artifact: SummaryArtifact,
     recommendation: string | null,
+    providerResponseState: ProviderResponseState | null,
   ): SummaryOutput {
-    const hydratedArtifact = applyRecommendationOverlay(
+    const withRecommendation = applyRecommendationOverlay(
       state === "GENERATION_BLOCKED"
         ? {
             ...artifact,
@@ -855,6 +903,9 @@ export class SummaryService implements ISummaryService {
       recommendation ?? AWAITING_RECOMMENDATION,
       this.getRecommendationSource(recommendation ?? AWAITING_RECOMMENDATION),
     );
+    const hydratedArtifact = providerResponseState?.text
+      ? applyProviderResponseOverlay(withRecommendation, providerResponseState.text)
+      : withRecommendation;
 
     return {
       sessionId,
@@ -871,6 +922,12 @@ export class SummaryService implements ISummaryService {
         recommendation,
         status: recommendation ? "provided" : "awaiting_clinician_recommendation",
         updatedAt: hydratedArtifact.provenance.updatedAt,
+        providerResponse: {
+          text: providerResponseState?.text ?? null,
+          status: providerResponseState?.text ? "provided" : "awaiting_provider_response",
+          updatedAt: providerResponseState?.updatedAt?.toISOString() ?? null,
+          userId: providerResponseState?.userId ?? null,
+        },
       },
       provenance: hydratedArtifact.provenance,
       legacy: {
@@ -880,9 +937,9 @@ export class SummaryService implements ISummaryService {
     };
   }
 
-  private async getSessionRecord(sessionId: string) {
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
+  private async getSessionRecord(sessionId: string, facilityId?: string) {
+    const session = await this.prisma.session.findFirst({
+      where: { id: sessionId, facilityId },
       include: {
         patient: true,
         complaintCategory: true,
@@ -990,6 +1047,22 @@ function applyRecommendationOverlay(
   };
 }
 
+function applyProviderResponseOverlay(
+  artifact: SummaryArtifact,
+  providerResponse: string,
+): SummaryArtifact {
+  if (!artifact.communication?.chartNoteDraft) return artifact;
+
+  const chartNoteDraft = overlayDraftProviderResponse(artifact.communication.chartNoteDraft, providerResponse);
+  return {
+    ...artifact,
+    communication: {
+      ...artifact.communication,
+      chartNoteDraft,
+    },
+  };
+}
+
 function overlayDraftRecommendation(
   draft: SummaryCommunicationDraft,
   recommendation: string,
@@ -1002,5 +1075,28 @@ function overlayDraftRecommendation(
     ...draft,
     segments,
     text: segments.map((segment) => `${segment.label}: ${segment.text}`).join(draft.label === "SBAR" ? "\n" : draft.label === "Chart note" ? "\n" : " "),
+  };
+}
+
+function overlayDraftProviderResponse(
+  draft: SummaryCommunicationDraft,
+  providerResponse: string,
+): SummaryCommunicationDraft {
+  const segment: SummaryCommunicationSegment = {
+    key: "provider-response",
+    label: "Provider response / plan discussed",
+    text: providerResponse,
+    source: "clinician_authored",
+  };
+  const existingIndex = draft.segments.findIndex((item) => item.key === segment.key);
+  const segments =
+    existingIndex >= 0
+      ? draft.segments.map((item) => (item.key === segment.key ? segment : item))
+      : [...draft.segments, segment];
+
+  return {
+    ...draft,
+    segments,
+    text: segments.map((item) => `${item.label}: ${item.text}`).join("\n"),
   };
 }

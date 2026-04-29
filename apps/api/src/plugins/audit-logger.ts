@@ -42,6 +42,63 @@ const PHI_ROUTE_PATTERNS: Array<{
     entityType: "Session",
     extractEntityId: (url) => url.match(/\/sessions\/([^/]+)/)?.[1] ?? "unknown",
   },
+  {
+    method: "POST",
+    pattern: /^\/api\/v1\/sessions\/([^/]+)\/extract-responses$/,
+    action: AuditAction.UPDATE_SESSION,
+    entityType: "Session",
+    extractEntityId: (url) => url.match(/\/sessions\/([^/]+)/)?.[1] ?? "unknown",
+  },
+  {
+    method: "PUT",
+    pattern: /^\/api\/v1\/sessions\/([^/]+)\/summary\/provider-response$/,
+    action: AuditAction.UPDATE_SESSION,
+    entityType: "Session",
+    extractEntityId: (url) => url.match(/\/sessions\/([^/]+)/)?.[1] ?? "unknown",
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/sessions\/([^/]+)\/summary$/,
+    action: AuditAction.VIEW_SESSION,
+    entityType: "Session",
+    extractEntityId: (url) => url.match(/\/sessions\/([^/]+)/)?.[1] ?? "unknown",
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/sessions\/([^/]+)\/task-suggestions$/,
+    action: AuditAction.VIEW_SESSION,
+    entityType: "Session",
+    extractEntityId: (url) => url.match(/\/sessions\/([^/]+)/)?.[1] ?? "unknown",
+  },
+  {
+    method: "GET|POST",
+    pattern: /^\/api\/v1\/tasks\/?$/,
+    action: AuditAction.UPDATE_SESSION,
+    entityType: "FollowUpTask",
+    extractEntityId: () => "task-list",
+  },
+  {
+    method: "PATCH|POST",
+    pattern: /^\/api\/v1\/tasks\/([^/]+)(?:\/complete|\/cancel)?$/,
+    action: AuditAction.UPDATE_SESSION,
+    entityType: "FollowUpTask",
+    extractEntityId: (url) => url.match(/\/tasks\/([^/]+)/)?.[1] ?? "unknown",
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/priorities$/,
+    action: AuditAction.VIEW_PATIENT,
+    entityType: "ShiftPriority",
+    extractEntityId: () => "priority-list",
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/facilities\/([^/]+)\/analytics\/unresolved-risk$/,
+    action: AuditAction.VIEW_PATIENT,
+    entityType: "UnresolvedRisk",
+    extractEntityId: (url) =>
+      url.match(/\/facilities\/([^/]+)\/analytics\/unresolved-risk/)?.[1] ?? "unknown",
+  },
 ];
 
 /**

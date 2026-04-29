@@ -12,7 +12,6 @@ import { buildAuthenticatePlugin } from "./plugins/authenticate.js";
 import { JwtService } from "./modules/auth/services/jwt.service.js";
 import { InMemoryTokenDenylist } from "./plugins/token-denylist.js";
 import { phiRateLimit } from "./plugins/phi-rate-limit.js";
-import { llmRateLimit } from "./plugins/llm-rate-limit.js";
 import { ehrModule } from "./modules/ehr/index.js";
 import { questionBankModule } from "./modules/question-bank/index.js";
 import { llmModule } from "./modules/llm/index.js";
@@ -21,6 +20,8 @@ import { buildSummaryModule } from "./modules/summary/index.js";
 import { buildSessionModule } from "./modules/session/index.js";
 import { buildAnalyticsModule } from "./modules/analytics/index.js";
 import { buildBillingModule } from "./modules/billing/index.js";
+import { buildTaskModule } from "./modules/tasks/index.js";
+import { buildPriorityModule } from "./modules/priorities/index.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -72,6 +73,8 @@ export function buildApp() {
     await scope.register(phiRateLimit);
     await scope.register(buildPatientModule(authenticatePlugin), { prefix: "/api/v1" });
     await scope.register(buildSessionModule(authenticatePlugin), { prefix: "/api/v1" });
+    await scope.register(buildTaskModule(authenticatePlugin), { prefix: "/api/v1" });
+    await scope.register(buildPriorityModule(authenticatePlugin), { prefix: "/api/v1" });
   });
 
   // Readiness module — deterministic evaluation, no LLM
@@ -80,9 +83,9 @@ export function buildApp() {
     await scope.register(buildReadinessModule(authenticatePlugin), { prefix: "/api/v1" });
   });
 
-  // Summary module — LLM-powered generation with template fallback
+  // Summary module — PHI read/write routes, with route-level LLM limit for generation.
   app.register(async (scope) => {
-    await scope.register(llmRateLimit);
+    await scope.register(phiRateLimit);
     await scope.register(buildSummaryModule(authenticatePlugin, app.llmService), {
       prefix: "/api/v1",
     });
@@ -90,6 +93,7 @@ export function buildApp() {
 
   // Analytics & Telemetry module — async telemetry writes, analytics queries
   app.register(async (scope) => {
+    await scope.register(phiRateLimit);
     await scope.register(buildAnalyticsModule(authenticatePlugin), { prefix: "/api/v1" });
   });
 

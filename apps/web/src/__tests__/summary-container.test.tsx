@@ -7,6 +7,7 @@ import { ApiClientError } from "@/lib/api-client";
 const generateMutate = vi.fn();
 const generateReset = vi.fn();
 const updateMutateAsync = vi.fn();
+const updateProviderMutateAsync = vi.fn();
 
 vi.mock("@/hooks/use-autosave", () => ({
   useAutosave: vi.fn(),
@@ -16,6 +17,18 @@ vi.mock("@/features/summary/hooks/useSummary", () => ({
   useSummary: vi.fn(),
   useGenerateSummary: vi.fn(),
   useUpdateNurseRecommendation: vi.fn(),
+  useUpdateProviderResponse: vi.fn(),
+}));
+
+vi.mock("@/features/checklist/hooks/useSession", () => ({
+  useSession: vi.fn(() => ({ data: { patientId: "pat-001" } })),
+}));
+
+vi.mock("@/features/tasks/hooks/useTasks", () => ({
+  useTasks: vi.fn(() => ({ data: { tasks: [] }, isLoading: false })),
+  useTaskSuggestions: vi.fn(() => ({ data: { suggestions: [] } })),
+  useCreateTask: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useCompleteTask: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
 import { SummaryContainer } from "@/features/summary/containers/SummaryContainer";
@@ -23,6 +36,7 @@ import {
   useGenerateSummary,
   useSummary,
   useUpdateNurseRecommendation,
+  useUpdateProviderResponse,
 } from "@/features/summary/hooks/useSummary";
 
 function buildSummary(): SummaryOutput {
@@ -94,6 +108,7 @@ describe("SummaryContainer", () => {
     generateMutate.mockReset();
     generateReset.mockReset();
     updateMutateAsync.mockReset();
+    updateProviderMutateAsync.mockReset();
 
     vi.mocked(useSummary).mockReturnValue({
       data: buildSummary(),
@@ -110,6 +125,10 @@ describe("SummaryContainer", () => {
       mutateAsync: updateMutateAsync,
       isPending: false,
     } as unknown as ReturnType<typeof useUpdateNurseRecommendation>);
+    vi.mocked(useUpdateProviderResponse).mockReturnValue({
+      mutateAsync: updateProviderMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useUpdateProviderResponse>);
   });
 
   it("preserves the saved clinician recommendation during no-artifact auto-generation", async () => {

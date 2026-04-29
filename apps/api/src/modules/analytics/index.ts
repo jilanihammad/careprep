@@ -29,7 +29,7 @@ export function buildAnalyticsModule(
       await telemetryWriter.stop();
     });
 
-    const analyticsService = new AnalyticsService(analyticsRepo, telemetryWriter);
+    const analyticsService = new AnalyticsService(analyticsRepo, telemetryWriter, prisma);
     const controller = new AnalyticsController(analyticsService);
 
     // Decorate so other modules can emit telemetry events

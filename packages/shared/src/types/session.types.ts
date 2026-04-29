@@ -184,3 +184,31 @@ export interface Session {
   patientRoom?: string;
   patientMrn?: string;
 }
+
+export type ChecklistExtractionReviewStatus = "ready" | "needs_review" | "conflict" | "invalid";
+
+export interface ChecklistExtractionSuggestion {
+  id: string;
+  questionId: string;
+  questionText: string;
+  sectionTitle: string;
+  answerType: AnswerType;
+  proposedValue: unknown;
+  displayValue: string;
+  confidence: number;
+  reviewStatus: ChecklistExtractionReviewStatus;
+  sourceSpan: string;
+  rationale: string;
+  validationError: string | null;
+  replacesExisting: boolean;
+  existingValue: unknown;
+  defaultSelected: boolean;
+}
+
+export interface ChecklistExtractionResult {
+  sessionId: string;
+  extractedAt: string;
+  providerState: "deterministic" | "ai_unavailable";
+  suggestions: ChecklistExtractionSuggestion[];
+  unmappedFacts: string[];
+}

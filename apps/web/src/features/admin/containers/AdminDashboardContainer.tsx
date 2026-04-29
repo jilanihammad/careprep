@@ -1,8 +1,9 @@
 "use client";
 
-import { BarChart3 } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, BarChart3 } from "lucide-react";
 import { useAdminStore } from "../stores/admin.store";
-import { useAnalytics } from "../hooks/useAnalytics";
+import { useAnalytics, useUnresolvedRisk } from "../hooks/useAnalytics";
 import { StatsCard } from "../components/StatsCard";
 import { AnalyticsWidget } from "../components/AnalyticsWidget";
 import { DateRangeSelector } from "../components/DateRangeSelector";
@@ -12,6 +13,7 @@ import type {
   BlockerEntry,
   PeakHourEntry,
 } from "../types/admin.types";
+import type { UnresolvedRiskDrilldownItem } from "@careprep/shared";
 
 /** Placeholder bar for chart-like display of time series data */
 function TimeSeriesPlaceholder({ data }: { data: TimeSeriesPoint[] }) {
@@ -106,9 +108,58 @@ function BlockerList({ items }: { items: BlockerEntry[] }) {
   );
 }
 
+function RiskRows({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: UnresolvedRiskDrilldownItem[];
+}) {
+  return (
+    <div>
+      <p className="text-sm font-semibold text-[hsl(var(--foreground))]">{title}</p>
+      {rows.length === 0 ? (
+        <p className="mt-2 rounded-[1rem] border border-dashed border-[hsl(var(--border))] p-3 text-sm text-[hsl(var(--muted-foreground))]">
+          No items in this category.
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {rows.map((row) => (
+            <li
+              key={row.id}
+              className="flex flex-col gap-3 rounded-[1rem] border border-[hsl(var(--border)/0.72)] bg-[hsl(var(--background)/0.58)] p-3 tablet:flex-row tablet:items-center tablet:justify-between"
+            >
+              <div>
+                <p className="font-medium">
+                  {row.patient.name} {row.patient.room ? `· Room ${row.patient.room}` : ""}
+                </p>
+                <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+                  {row.reason} · {row.ageLabel}
+                </p>
+              </div>
+              <Link
+                href={row.action.href}
+                className="inline-flex min-h-[2.5rem] items-center justify-center rounded-[0.9rem] bg-[hsl(var(--primary))] px-3 text-sm font-semibold text-white"
+              >
+                {row.action.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function AdminDashboardContainer() {
   const { dateRange, setDateRange } = useAdminStore();
   const { data, isLoading, isError, refetch } = useAnalytics(dateRange);
+  const {
+    data: unresolvedRisk,
+    isLoading: unresolvedLoading,
+    isError: unresolvedError,
+    refetch: refetchUnresolved,
+  } = useUnresolvedRisk(dateRange);
 
   return (
     <div className="space-y-6">
@@ -155,6 +206,66 @@ export function AdminDashboardContainer() {
           trend={data && data.missingInfoBlockers.length > 3 ? "down" : "flat"}
         />
       </div>
+
+      <section className="rounded-[1.8rem] border border-[hsl(var(--border)/0.86)] bg-[hsl(var(--card)/0.8)] p-5 shadow-card">
+        <div className="flex flex-col gap-3 tablet:flex-row tablet:items-end tablet:justify-between">
+          <div>
+            <p className="flex items-center gap-2 text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+              <AlertTriangle className="h-4 w-4" />
+              Needs attention
+            </p>
+            <h2 className="mt-2 font-heading text-3xl font-semibold">
+              Unresolved workflow gaps
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[hsl(var(--muted-foreground))]">
+              Current operational gaps across open follow-ups, blocked prep, missing provider
+              response documentation, urgent work, and repeat condition-change signals.
+            </p>
+          </div>
+          <span className="text-xs text-[hsl(var(--muted-foreground))]">
+            {unresolvedRisk ? `As of ${new Date(unresolvedRisk.asOf).toLocaleTimeString()}` : ""}
+          </span>
+        </div>
+
+        {unresolvedLoading ? (
+          <p className="mt-5 text-sm text-[hsl(var(--muted-foreground))]">Loading gaps...</p>
+        ) : unresolvedError ? (
+          <div className="mt-5 rounded-[1rem] border border-[hsl(var(--destructive)/0.28)] bg-[hsl(var(--destructive)/0.1)] p-4">
+            <p className="text-sm text-[hsl(var(--destructive))]">Could not load unresolved risk.</p>
+            <button className="mt-2 text-sm font-semibold underline" onClick={() => void refetchUnresolved()}>
+              Retry
+            </button>
+          </div>
+        ) : unresolvedRisk ? (
+          <div className="mt-5 space-y-4">
+            <div className="grid gap-3 tablet:grid-cols-3 desktop:grid-cols-6">
+              {Object.entries(unresolvedRisk.counts).map(([key, value]) => (
+                <div key={key} className="rounded-[1rem] border border-[hsl(var(--border))] bg-[hsl(var(--background)/0.62)] p-3">
+                  <p className="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
+                    {key.replace(/([A-Z])/g, " $1")}
+                  </p>
+                  <p className="mt-2 font-heading text-2xl font-semibold">{value}</p>
+                </div>
+              ))}
+            </div>
+            <RiskRows
+              title="Needs action now"
+              rows={[
+                ...unresolvedRisk.drilldowns.overdueTasks,
+                ...unresolvedRisk.drilldowns.urgentSessions,
+                ...unresolvedRisk.drilldowns.blockedSessions,
+              ].slice(0, 6)}
+            />
+            <RiskRows
+              title="Documentation and repeat concerns"
+              rows={[
+                ...unresolvedRisk.drilldowns.missingProviderResponses,
+                ...unresolvedRisk.drilldowns.repeatConditionChanges,
+              ].slice(0, 6)}
+            />
+          </div>
+        ) : null}
+      </section>
 
       {/* Widgets grid */}
       <div className="grid grid-cols-1 gap-4 desktop:grid-cols-2">

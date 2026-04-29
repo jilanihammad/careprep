@@ -198,6 +198,7 @@ function buildMockPrisma(overrides: Record<string, unknown> = {}) {
   return {
     session: {
       findUnique: vi.fn().mockResolvedValue(session),
+      findFirst: vi.fn().mockResolvedValue(session),
     },
   } as unknown as PrismaClient;
 }

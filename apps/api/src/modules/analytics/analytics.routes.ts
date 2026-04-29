@@ -7,6 +7,7 @@ import { authorize } from "../../middleware/rbac.js";
  * Analytics routes.
  *
  *   GET /facilities/:id/analytics        — query analytics
+ *   GET /facilities/:id/analytics/unresolved-risk — current operational gaps
  *   GET /facilities/:id/analytics/export  — CSV export
  *
  * Requires CHARGE_NURSE or above (facility leadership).
@@ -26,6 +27,10 @@ export function buildAnalyticsRoutes(
 
     app.get("/facilities/:id/analytics", { preHandler: leadershipRoles }, (req, reply) =>
       controller.query(req, reply),
+    );
+
+    app.get("/facilities/:id/analytics/unresolved-risk", { preHandler: leadershipRoles }, (req, reply) =>
+      controller.unresolvedRisk(req, reply),
     );
 
     app.get("/facilities/:id/analytics/export", { preHandler: leadershipRoles }, (req, reply) =>

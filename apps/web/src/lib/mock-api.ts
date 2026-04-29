@@ -3,7 +3,15 @@
 import type { AnalyticsData } from "@/features/admin/types/admin.types";
 import type { ComplaintCategory } from "@/features/checklist/hooks/useComplaintCategories";
 import type { PatientListItem } from "@careprep/shared";
-import type { ChecklistItem, ReadinessState, ResponseValue, Session, SummaryOutput } from "@careprep/shared";
+import type {
+  ChecklistExtractionResult,
+  ChecklistItem,
+  FollowUpTask,
+  ReadinessState,
+  ResponseValue,
+  Session,
+  SummaryOutput,
+} from "@careprep/shared";
 
 const MOCK_FACILITY_ID = "00000000-0000-4000-a000-000000000001";
 const MOCK_FACILITY_LOGIN_CODE = "1234";
@@ -25,6 +33,7 @@ type MockDb = {
   categories: ComplaintCategory[];
   sessions: Session[];
   summaries: SummaryOutput[];
+  tasks: FollowUpTask[];
 };
 
 type MockResponse<T> = { status: number; body?: T };
@@ -318,13 +327,39 @@ function createInitialDb(): MockDb {
     categories: BASE_CATEGORIES,
     sessions: [sessionOne, sessionTwo],
     summaries,
+    tasks: [
+      {
+        id: "task-1",
+        facilityId: MOCK_FACILITY_ID,
+        patientId: "patient-2",
+        patientName: "Robert Smith",
+        patientRoom: "102B",
+        sessionId: "session-2",
+        title: "Recheck pain and mobility after provider plan",
+        description: null,
+        dueAt: isoMinutesAgo(20),
+        priority: "URGENT",
+        status: "OPEN",
+        source: "PROVIDER_RESPONSE_SUGGESTION",
+        sourceDetail: "Demo follow-up",
+        createdByUserId: "user-charge",
+        completedByUserId: null,
+        canceledByUserId: null,
+        completedAt: null,
+        canceledAt: null,
+        cancelReason: null,
+        createdAt: isoMinutesAgo(75),
+        updatedAt: isoMinutesAgo(75),
+      },
+    ],
   };
 }
 
 function getDb(): MockDb {
   const stored = window.sessionStorage.getItem(MOCK_DB_KEY);
   if (stored) {
-    return JSON.parse(stored) as MockDb;
+    const parsed = JSON.parse(stored) as MockDb;
+    return { ...parsed, tasks: parsed.tasks ?? [] };
   }
 
   const initial = createInitialDb();
@@ -448,6 +483,12 @@ function createBaseSummary(
       recommendation: recommendation || null,
       status: recommendation ? "provided" : "awaiting_clinician_recommendation",
       updatedAt: session.updatedAt,
+      providerResponse: {
+        text: null,
+        status: "awaiting_provider_response",
+        updatedAt: null,
+        userId: null,
+      },
     },
     provenance: {
       artifactType: "clinical_synthesis",
@@ -967,7 +1008,7 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
   }
 
   const responsesMatch = url.pathname.match(/^\/api\/v1\/sessions\/([^/]+)\/responses$/);
-  if (method === "PUT" && responsesMatch) {
+  if ((method === "PUT" || method === "POST") && responsesMatch) {
     const session = db.sessions.find((item) => item.id === responsesMatch[1]);
     if (!session) return { status: 404, body: { message: "Session not found." } as T };
 
@@ -978,6 +1019,55 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
     session.updatedAt = new Date().toISOString();
     saveDb(db);
     return { status: 200, body: enrichSession(session, db) as T };
+  }
+
+  const extractMatch = url.pathname.match(/^\/api\/v1\/sessions\/([^/]+)\/extract-responses$/);
+  if (method === "POST" && extractMatch) {
+    const session = db.sessions.find((item) => item.id === extractMatch[1]);
+    if (!session?.checklist) return { status: 404, body: { message: "Session not found." } as T };
+    const transcript = String(body.transcript ?? "");
+    const suggestions: ChecklistExtractionResult["suggestions"] = session.checklist.sections
+      .flatMap((section) =>
+        section.questions.flatMap((question) => {
+          const words = question.text.toLowerCase().split(/\W+/).filter((word) => word.length > 4);
+          if (!words.some((word) => transcript.toLowerCase().includes(word))) return [];
+          const value =
+            question.type === "boolean"
+              ? !/\b(no|denies|without)\b/i.test(transcript)
+              : question.type === "number"
+                ? Number(transcript.match(/\d+(?:\.\d+)?/)?.[0] ?? 0)
+                : transcript.slice(0, 160);
+          return [
+            {
+              id: `${question.id}:mock`,
+              questionId: question.id,
+              questionText: question.text,
+              sectionTitle: section.title,
+              answerType: question.type,
+              proposedValue: value,
+              displayValue: typeof value === "boolean" ? (value ? "Yes" : "No") : String(value),
+              confidence: 0.72,
+              reviewStatus: session.responses?.answers[question.id] ? "conflict" : "ready",
+              sourceSpan: transcript.slice(0, 180),
+              rationale: "Local preview matched note text to this checklist question.",
+              validationError: null,
+              replacesExisting: Boolean(session.responses?.answers[question.id]),
+              existingValue: session.responses?.answers[question.id]?.value ?? null,
+              defaultSelected: !session.responses?.answers[question.id],
+            } satisfies ChecklistExtractionResult["suggestions"][number],
+          ];
+        }),
+      );
+    return {
+      status: 200,
+      body: {
+        sessionId: session.id,
+        extractedAt: new Date().toISOString(),
+        providerState: "deterministic",
+        suggestions,
+        unmappedFacts: suggestions.length ? [] : [transcript.slice(0, 180)],
+      } as T,
+    };
   }
 
   const summaryMatch = url.pathname.match(/^\/api\/v1\/sessions\/([^/]+)\/summary$/);
@@ -1049,7 +1139,218 @@ export async function handleMockApi<T>(path: string, init?: RequestInit): Promis
     return { status: 200, body: summary as T };
   }
 
-  if (method === "GET" && url.pathname === "/api/v1/admin/analytics") {
+  const providerResponseMatch = url.pathname.match(/^\/api\/v1\/sessions\/([^/]+)\/summary\/provider-response$/);
+  if (method === "PUT" && providerResponseMatch) {
+    const session = db.sessions.find((item) => item.id === providerResponseMatch[1]);
+    if (!session) return { status: 404, body: { message: "Session not found." } as T };
+    const enriched = enrichSession(session, db);
+    let summary = db.summaries.find((item) => item.sessionId === session.id);
+    if (!summary) {
+      summary = createBaseSummary(enriched, "", "NO_ARTIFACT");
+      db.summaries.unshift(summary);
+    }
+    const updatedAt = new Date().toISOString();
+    const text = String(body.providerResponse ?? "").trim();
+    summary.clinicianAuthored.providerResponse = {
+      text: text || null,
+      status: text ? "provided" : "awaiting_provider_response",
+      updatedAt: text ? updatedAt : null,
+      userId: "user-nurse",
+    };
+    if (text && summary.communication?.chartNoteDraft) {
+      const segment = {
+        key: "provider-response",
+        label: "Provider response / plan discussed",
+        text,
+        source: "clinician_authored" as const,
+      };
+      const segments = summary.communication.chartNoteDraft.segments.some(
+        (item) => item.key === segment.key,
+      )
+        ? summary.communication.chartNoteDraft.segments.map((item) =>
+            item.key === segment.key ? segment : item,
+          )
+        : [...summary.communication.chartNoteDraft.segments, segment];
+      summary.communication.chartNoteDraft = {
+        ...summary.communication.chartNoteDraft,
+        segments,
+        text: segments.map((item) => `${item.label}: ${item.text}`).join("\n"),
+      };
+    }
+    saveDb(db);
+    return { status: 200, body: summary as T };
+  }
+
+  if (method === "GET" && url.pathname === "/api/v1/tasks") {
+    const status = url.searchParams.get("status");
+    const patientId = url.searchParams.get("patientId");
+    const sessionId = url.searchParams.get("sessionId");
+    const tasks = db.tasks.filter(
+      (task) =>
+        (!status || task.status === status) &&
+        (!patientId || task.patientId === patientId) &&
+        (!sessionId || task.sessionId === sessionId),
+    );
+    return { status: 200, body: { tasks } as T };
+  }
+
+  if (method === "POST" && url.pathname === "/api/v1/tasks") {
+    const patient = db.patients.find((item) => item.id === String(body.patientId ?? ""));
+    if (!patient) return { status: 404, body: { message: "Patient not found." } as T };
+    const task: FollowUpTask = {
+      id: `task-${crypto.randomUUID()}`,
+      facilityId: MOCK_FACILITY_ID,
+      patientId: patient.id,
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientRoom: patient.room,
+      sessionId: body.sessionId ? String(body.sessionId) : null,
+      title: String(body.title ?? "Follow-up task"),
+      description: body.description ? String(body.description) : null,
+      dueAt: body.dueAt ? String(body.dueAt) : null,
+      priority: body.priority === "URGENT" ? "URGENT" : "ROUTINE",
+      status: "OPEN",
+      source: (body.source ?? "MANUAL") as FollowUpTask["source"],
+      sourceDetail: body.sourceDetail ? String(body.sourceDetail) : null,
+      createdByUserId: "user-nurse",
+      completedByUserId: null,
+      canceledByUserId: null,
+      completedAt: null,
+      canceledAt: null,
+      cancelReason: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    db.tasks.unshift(task);
+    saveDb(db);
+    return { status: 201, body: task as T };
+  }
+
+  const completeTaskMatch = url.pathname.match(/^\/api\/v1\/tasks\/([^/]+)\/complete$/);
+  if (method === "POST" && completeTaskMatch) {
+    const task = db.tasks.find((item) => item.id === completeTaskMatch[1]);
+    if (!task) return { status: 404, body: { message: "Task not found." } as T };
+    task.status = "COMPLETED";
+    task.completedAt = new Date().toISOString();
+    task.completedByUserId = "user-nurse";
+    task.updatedAt = new Date().toISOString();
+    saveDb(db);
+    return { status: 200, body: task as T };
+  }
+
+  const suggestionMatch = url.pathname.match(/^\/api\/v1\/sessions\/([^/]+)\/task-suggestions$/);
+  if (method === "GET" && suggestionMatch) {
+    const summary = db.summaries.find((item) => item.sessionId === suggestionMatch[1]);
+    const responseText = summary?.clinicianAuthored.providerResponse?.text ?? "";
+    const suggestions = responseText
+      ? [
+          {
+            id: "mock-provider-follow-up",
+            title: "Complete provider follow-up plan",
+            description: "Review the documented provider response in the summary before completing.",
+            dueAt: null,
+            priority: "URGENT",
+            source: "PROVIDER_RESPONSE_SUGGESTION",
+            rationale: "Provider response was documented after the call.",
+          },
+        ]
+      : [];
+    return { status: 200, body: { suggestions } as T };
+  }
+
+  if (method === "GET" && url.pathname === "/api/v1/priorities") {
+    const openTasks = db.tasks.filter((task) => task.status === "OPEN");
+    const items = [
+      ...openTasks.map((task, index) => ({
+        id: `task:${task.id}`,
+        kind: task.dueAt && new Date(task.dueAt).getTime() < Date.now() ? "overdue_task" : "open_task",
+        rank: index + 1,
+        score: task.priority === "URGENT" ? 100 : 40,
+        severity: task.priority === "URGENT" ? "urgent" : "attention",
+        reasons: [task.dueAt ? "Open follow-up task with due time" : "Open follow-up task"],
+        patient: { id: task.patientId, name: task.patientName ?? "Resident", room: task.patientRoom ?? null },
+        session: task.sessionId ? { id: task.sessionId, status: "OPEN_TASK" } : null,
+        task: { id: task.id, status: task.status },
+        primaryAction: { label: "Open resident", href: `/patients/${task.patientId}` },
+        secondaryActions: [],
+        createdAt: task.createdAt,
+        dueAt: task.dueAt,
+        source: task.source,
+      })),
+    ];
+    return {
+      status: 200,
+      body: {
+        asOf: new Date().toISOString(),
+        windowHours: 24,
+        items,
+        counts: {
+          overdueTasks: items.filter((item) => item.kind === "overdue_task").length,
+          urgentSessions: 0,
+          blockedPrep: 0,
+        },
+      } as T,
+    };
+  }
+
+  if (method === "GET" && /\/api\/v1\/facilities\/[^/]+\/analytics\/unresolved-risk$/.test(url.pathname)) {
+    const overdueTasks = db.tasks.filter(
+      (task) => task.status === "OPEN" && task.dueAt && new Date(task.dueAt).getTime() < Date.now(),
+    );
+    const makeRow = (task: FollowUpTask) => ({
+      id: `overdue:${task.id}`,
+      kind: "overdue_task" as const,
+      patient: {
+        id: task.patientId,
+        name: task.patientName ?? "Resident",
+        room: task.patientRoom ?? null,
+      },
+      sessionId: task.sessionId,
+      taskId: task.id,
+      reason: `Overdue task: ${task.title}`,
+      status: task.status,
+      severity: task.priority === "URGENT" ? ("urgent" as const) : ("attention" as const),
+      dueAt: task.dueAt,
+      updatedAt: task.updatedAt,
+      ageLabel: "overdue",
+      action: { label: "Open resident", href: `/patients/${task.patientId}` },
+    });
+    return {
+      status: 200,
+      body: {
+        facilityId: MOCK_FACILITY_ID,
+        asOf: new Date().toISOString(),
+        window: {
+          from: url.searchParams.get("from") ?? new Date().toISOString(),
+          to: url.searchParams.get("to") ?? new Date().toISOString(),
+        },
+        partialData: [],
+        counts: {
+          blockedSessions: 0,
+          overdueTasks: overdueTasks.length,
+          missingProviderResponses: db.summaries.filter(
+            (summary) => !summary.clinicianAuthored.providerResponse?.text,
+          ).length,
+          urgentSessions: db.sessions.filter((session) => session.priority !== "ROUTINE").length,
+          repeatConditionChanges: 0,
+          highPriorityWork: overdueTasks.length,
+        },
+        drilldowns: {
+          blockedSessions: [],
+          overdueTasks: overdueTasks.map(makeRow),
+          missingProviderResponses: [],
+          urgentSessions: [],
+          repeatConditionChanges: [],
+          highPriorityWork: overdueTasks.map(makeRow),
+        },
+      } as T,
+    };
+  }
+
+  if (
+    method === "GET" &&
+    (url.pathname === "/api/v1/admin/analytics" ||
+      /\/api\/v1\/facilities\/[^/]+\/analytics$/.test(url.pathname))
+  ) {
     const completed = db.sessions.filter((session) => session.status === "COMPLETED").length;
     const analytics: AnalyticsData = {
       callVolume: [

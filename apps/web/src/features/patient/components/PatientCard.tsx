@@ -10,6 +10,8 @@ export function PatientCard({
   room,
   mrn,
   activeSessionId,
+  openTaskCount = 0,
+  overdueTaskCount = 0,
   onContinuePrep,
   onStartPrep,
 }: PatientCardProps) {
@@ -30,6 +32,13 @@ export function PatientCard({
                 <Badge variant={activeSessionId ? "success" : "info"}>
                   {activeSessionId ? "Active prep" : "Ready to start"}
                 </Badge>
+                {openTaskCount > 0 ? (
+                  <Badge variant={overdueTaskCount > 0 ? "error" : "warning"}>
+                    {overdueTaskCount > 0
+                      ? `${overdueTaskCount} overdue`
+                      : `${openTaskCount} follow-up`}
+                  </Badge>
+                ) : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-2 text-sm text-[hsl(var(--muted-foreground))]">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.82)] px-3 py-1.5">

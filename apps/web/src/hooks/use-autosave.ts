@@ -8,7 +8,12 @@ import { useEffect, useRef, useCallback } from "react";
  * Calls `saveFn` after `delayMs` of inactivity following the last `data` change.
  * Skips if a save is already in flight.
  */
-export function useAutosave(data: unknown, saveFn: () => Promise<void>, delayMs: number = 2000) {
+export function useAutosave(
+  data: unknown,
+  saveFn: () => Promise<void>,
+  delayMs: number = 2000,
+  enabled: boolean = true,
+) {
   const lastSavedRef = useRef<string>("");
   const savingRef = useRef(false);
   const saveFnRef = useRef(saveFn);
@@ -39,10 +44,16 @@ export function useAutosave(data: unknown, saveFn: () => Promise<void>, delayMs:
 
   // Trailing-edge debounce: restart timer on every data change
   useEffect(() => {
+    if (!enabled) {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      return;
+    }
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => void save(), delayMs);
+    timerRef.current = setTimeout(() => {
+      void save().catch(() => undefined);
+    }, delayMs);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [save, delayMs]);
+  }, [enabled, save, delayMs]);
 }

@@ -8,6 +8,7 @@ import { StateMachineService } from "./services/state-machine.service.js";
 import { AutoPopulateService } from "./services/auto-populate.service.js";
 import { ChecklistMergerService } from "./services/checklist-merger.service.js";
 import { ChecklistAugmentationContextService } from "./services/checklist-augmentation-context.service.js";
+import { ChecklistExtractionService } from "./services/checklist-extraction.service.js";
 import { SessionController } from "./session.controller.js";
 import { buildSessionRoutes } from "./session.routes.js";
 import { globalEventBus } from "../../events/event-bus.js";
@@ -93,7 +94,8 @@ export function buildSessionModule(
     };
 
     // Controller
-    const controller = new SessionController(sessionService, patientLookup);
+    const extractionService = new ChecklistExtractionService(prisma);
+    const controller = new SessionController(sessionService, patientLookup, extractionService);
 
     // Routes
     await app.register(buildSessionRoutes(controller, authenticatePlugin));

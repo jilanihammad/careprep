@@ -61,6 +61,9 @@ export type {
   Session,
   SessionStatus,
   SessionStatusAlias,
+  ChecklistExtractionReviewStatus,
+  ChecklistExtractionSuggestion,
+  ChecklistExtractionResult,
 } from "./types/session.types.js";
 export type {
   SummaryRouteState,
@@ -92,3 +95,16 @@ export type {
   SBARSummary,
   SummaryOutput,
 } from "./types/summary.types.js";
+export type {
+  FollowUpTask,
+  FollowUpTaskStatus,
+  FollowUpTaskSource,
+  FollowUpTaskPriority,
+  FollowUpTaskSuggestion,
+  ShiftPriorityKind,
+  ShiftPrioritySeverity,
+  ShiftPriorityItem,
+  ShiftPrioritiesResult,
+  UnresolvedRiskDrilldownItem,
+  UnresolvedRiskResult,
+} from "./types/workflow.types.js";

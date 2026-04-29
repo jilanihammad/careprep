@@ -34,6 +34,13 @@ vi.mock("@/features/checklist/hooks/useSession", () => ({
 
 vi.mock("@/features/checklist/hooks/useChecklist", () => ({
   useSaveResponses: vi.fn(),
+  useExtractResponses: vi.fn(() => ({
+    mutate: vi.fn(),
+    data: null,
+    isPending: false,
+    isError: false,
+    error: null,
+  })),
 }));
 
 vi.mock("@/features/checklist/hooks/useGuardrails", () => ({

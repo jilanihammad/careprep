@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateTime } from "@/lib/format-date";
 import { NurseRecommendation } from "./NurseRecommendation";
+import { ProviderResponse } from "./ProviderResponse";
 import { buildSummaryViewModel } from "../lib/summary-view-model";
 import type {
   SummaryCommunicationDraft,
@@ -36,7 +37,12 @@ export function SummaryView({
   summary,
   recommendation,
   onRecommendationChange,
+  providerResponse,
+  onProviderResponseChange,
   isSavingRecommendation,
+  isSavingProviderResponse,
+  providerResponseError,
+  onRetryProviderResponse,
   isGenerating,
   onGenerate,
 }: SummaryViewProps) {
@@ -208,6 +214,15 @@ export function SummaryView({
           isSaving={isSavingRecommendation}
         />
       </section>
+
+      <ProviderResponse
+        value={providerResponse ?? ""}
+        onChange={onProviderResponseChange ?? (() => undefined)}
+        isSaving={isSavingProviderResponse ?? false}
+        updatedAt={summary.clinicianAuthored.providerResponse?.updatedAt ?? null}
+        errorMessage={providerResponseError}
+        onRetry={onRetryProviderResponse}
+      />
 
       {summary.communication ? (
         <section className="rounded-[1.9rem] border border-[hsl(var(--border)/0.84)] bg-[hsl(var(--card)/0.76)] p-4 tablet:p-5">

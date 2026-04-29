@@ -8,6 +8,7 @@ import type { ISummaryService } from "./interfaces/summary-service.interface.js"
 import {
   generateSummarySchema,
   updateRecommendationSchema,
+  updateProviderResponseSchema,
 } from "./dtos/generate-summary.dto.js";
 import { SummaryGuardrailBlockedError } from "./services/summary.service.js";
 
@@ -28,6 +29,7 @@ export class SummaryController {
     try {
       const result = await this.summaryService.generate({
         sessionId: id,
+        facilityId: request.user.fid,
         userId: request.user.sub,
         nurseRecommendation: parsed.data.nurseRecommendation,
       });
@@ -47,7 +49,7 @@ export class SummaryController {
   /** GET /sessions/:id/summary */
   async getSummary(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
-    const result = await this.summaryService.getBySessionId(id);
+    const result = await this.summaryService.getBySessionId(id, request.user.fid);
     await reply.send(result);
   }
 
@@ -59,14 +61,35 @@ export class SummaryController {
       throw new ValidationError("Invalid clinician recommendation", parsed.error.flatten());
     }
 
-    const result = await this.summaryService.updateRecommendation(id, parsed.data.nurseRecommendation);
+    const result = await this.summaryService.updateRecommendation(
+      id,
+      parsed.data.nurseRecommendation,
+      request.user.fid,
+    );
+    await reply.send(result);
+  }
+
+  /** PUT /sessions/:id/summary/provider-response */
+  async updateProviderResponse(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as SessionParams;
+    const parsed = updateProviderResponseSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      throw new ValidationError("Invalid provider response", parsed.error.flatten());
+    }
+
+    const result = await this.summaryService.updateProviderResponse(
+      id,
+      request.user.fid,
+      request.user.sub,
+      parsed.data.providerResponse,
+    );
     await reply.send(result);
   }
 
   /** GET /sessions/:id/handoff */
   async getHandoff(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as SessionParams;
-    const result = await this.summaryService.getHandoff(id);
+    const result = await this.summaryService.getHandoff(id, request.user.fid);
     await reply.send(result);
   }
 }

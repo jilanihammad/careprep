@@ -27,11 +27,13 @@ import { usePatientSearch } from "../hooks/usePatientSearch";
 import { useCreatePatient } from "../hooks/useCreatePatient";
 import { ComplaintSelector } from "@/features/checklist/components/ComplaintSelector";
 import { useCreateSession } from "@/features/checklist/hooks/useCreateSession";
+import { useTasks } from "@/features/tasks/hooks/useTasks";
 
 export function PatientRosterContainer() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const { data: patients, isLoading, error } = usePatients(user?.fid);
+  const { data: openTasks } = useTasks({ status: "OPEN" });
   const { query, setQuery, filtered } = usePatientSearch(patients);
   const createSession = useCreateSession();
   const createPatient = useCreatePatient();
@@ -158,14 +160,22 @@ export function PatientRosterContainer() {
     );
   }
 
-  const patientCards = filtered.map((p) => ({
-    id: p.id,
-    firstName: p.firstName,
-    lastName: p.lastName,
-    room: p.room,
-    mrn: p.mrn,
-    activeSessionId: p.activeSessionId,
-  }));
+  const patientCards = filtered.map((p) => {
+    const patientTasks = openTasks?.tasks.filter((task) => task.patientId === p.id) ?? [];
+    const overdueTaskCount = patientTasks.filter(
+      (task) => task.dueAt && new Date(task.dueAt).getTime() < Date.now(),
+    ).length;
+    return {
+      id: p.id,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      room: p.room,
+      mrn: p.mrn,
+      activeSessionId: p.activeSessionId,
+      openTaskCount: patientTasks.length,
+      overdueTaskCount,
+    };
+  });
 
   return (
     <ErrorBoundary>
